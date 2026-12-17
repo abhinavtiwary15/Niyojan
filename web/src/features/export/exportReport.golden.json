@@ -1,0 +1,87 @@
+{
+  "reportSchemaVersion": 1,
+  "roundId": "11111111-1111-4111-8111-111111111111",
+  "asOfVersion": 2,
+  "exportedAt": "2026-12-17T01:00:00.000Z",
+  "expiresAt": "2026-12-17T12:00:00Z",
+  "simulated": true,
+  "policy": {
+    "capacity": 12,
+    "weights": {
+      "1": 5,
+      "2": 3,
+      "3": 1
+    }
+  },
+  "stock": {
+    "received": 30,
+    "available": 18,
+    "reserved": 12,
+    "inTransit": 0,
+    "delivered": 0
+  },
+  "sites": [
+    {
+      "site": "A",
+      "need": 15,
+      "minimum": 5,
+      "priority": 1,
+      "confirmedAt": "2026-12-17T00:00:00Z",
+      "delivered": 0
+    },
+    {
+      "site": "B",
+      "need": 10,
+      "minimum": 4,
+      "priority": 2,
+      "confirmedAt": "2026-12-17T00:00:00Z",
+      "delivered": 0
+    }
+  ],
+  "loads": [
+    {
+      "loadId": "22222222-2222-4222-8222-222222222222",
+      "site": "A",
+      "status": "OPEN",
+      "owner": "none",
+      "revision": 1,
+      "units": 12,
+      "toDeliver": 12,
+      "toReturn": 0
+    }
+  ],
+  "ledger": [
+    {
+      "eventId": "33333333-3333-4333-8333-333333333331",
+      "version": 1,
+      "at": "2026-12-17T00:00:00Z",
+      "actor": "coordinator",
+      "kind": "CREATE",
+      "subject": "round",
+      "details": "Created round with 30 blankets",
+      "stock": {
+        "received": 30,
+        "available": 30,
+        "reserved": 0,
+        "inTransit": 0,
+        "delivered": 0
+      }
+    },
+    {
+      "eventId": "33333333-3333-4333-8333-333333333332",
+      "version": 2,
+      "at": "2026-12-17T00:05:00Z",
+      "actor": "coordinator",
+      "kind": "APPROVE",
+      "subject": "A",
+      "details": "Allocated 12 units to Site A",
+      "stock": {
+        "received": 30,
+        "available": 18,
+        "reserved": 12,
+        "inTransit": 0,
+        "delivered": 0
+      }
+    }
+  ]
+}

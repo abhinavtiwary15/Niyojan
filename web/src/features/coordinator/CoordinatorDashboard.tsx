@@ -1,0 +1,1245 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { prepareCreateDraft, type TabSession } from '../../api/auth';
+import { ApiError, apiClient } from '../../api/client';
+import { roundQueryKeys, type SyncStatus } from '../../api/queries';
+import type { Proposal, SiteState, Snapshot } from '../../api/types';
+import {
+  formatApiErrorBanner,
+  getSyncBlockMessage,
+} from '../../i18n/errors';
+import { useLocale } from '../../i18n/locale';
+import { LanguageSwitch } from '../../ui/LanguageSwitch';
+import { QrCode } from '../../ui/QrCode';
+import {
+  formatIstTime,
+  formatPackWord,
+  formatUnitWord,
+  formatUnitsAndPacks,
+  type ResourceKind,
+} from '../../ui/format';
+import { DispatchView } from '../dispatch/DispatchView';
+import { ApproveAlertDialog } from './ApproveAlertDialog';
+import { EditNeedSheet } from './EditNeedSheet';
+import { LedgerSection } from './LedgerSection';
+import { StockComparisonBar } from './StockComparisonBar';
+
+interface CoordinatorDashboardProps {
+  session: TabSession;
+  snapshot: Snapshot;
+  syncStatus: SyncStatus;
+  activeResource?: ResourceKind;
+  onSwitchResource?: (resource: ResourceKind) => void;
+  onSessionReplaced: (next: TabSession) => void;
+}
+
+interface StoredProposal {
+  proposal: Proposal;
+  approved: boolean;
+  staleError: string | null;
+}
+
+interface ApprovedReceipt {
+  version: number;
+  summaryLines: string[];
+  balanceSummary: string;
+}
+
+export function CoordinatorDashboard({
+  session,
+  snapshot,
+  syncStatus,
+  activeResource = 'blankets',
+  onSwitchResource,
+  onSessionReplaced,
+}: CoordinatorDashboardProps) {
+  const { t } = useLocale();
+  const queryClient = useQueryClient();
+
+  const snapMeta = snapshot as Snapshot & { resourceType?: ResourceKind; packSize?: number };
+  const snapshotResource: ResourceKind =
+    snapMeta.resourceType === 'hygiene_kits' ? 'hygiene_kits' : activeResource;
+  const packSize = typeof snapMeta.packSize === 'number' && snapMeta.packSize > 1 ? snapMeta.packSize : 1;
+  const isMutatingRef = useRef(false);
+  const [editSheetDirty, setEditSheetDirty] = useState(false);
+
+  const [activeNav, setActiveNav] = useState<'allocation' | 'dispatch' | 'ledger'>(() => {
+    if (typeof window !== 'undefined') {
+      const view = new URLSearchParams(window.location.search).get('view');
+      if (view === 'dispatch') return 'dispatch';
+    }
+    return 'allocation';
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [proposalState, setProposalState] = useState<StoredProposal | null>(null);
+  const [approvedReceipt, setApprovedReceipt] = useState<ApprovedReceipt | null>(null);
+  const [editingSite, setEditingSite] = useState<SiteState | null>(null);
+  const [editServerError, setEditServerError] = useState<string | null>(null);
+  const [showApproveDialog, setShowApproveDialog] = useState(false);
+  const [approveDialogError, setApproveDialogError] = useState<string | null>(null);
+  const [uncertainApproval, setUncertainApproval] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const [copiedRole, setCopiedRole] = useState<'v1' | 'v2' | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+
+  // Refs for focus restoration & section navigation
+  const editTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastEditedSiteRef = useRef<string | null>(null);
+  const approveTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const approvedHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const proposalHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const siteTableRef = useRef<HTMLTableElement | null>(null);
+  const newestLedgerGroupRef = useRef<HTMLDivElement | null>(null);
+
+  // Retain Idempotency-Key per intent across uncertain timeouts/502/503/504/429
+  const editKeyRef = useRef<Record<string, { version: number; need: number; key: string }>>({});
+  const previewKeyRef = useRef<{ version: number; key: string } | null>(null);
+  const approveKeyRef = useRef<Record<string, { version: number; key: string }>>({});
+
+  const invalidateRound = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: roundQueryKeys.snapshot(session.roundId, 'coordinator'),
+      }),
+      queryClient.invalidateQueries({ queryKey: roundQueryKeys.ledger(session.roundId) }),
+    ]);
+  };
+
+  // Detect server-side version advancement invalidating open preview / approval dialog
+  const isProposalStale =
+    proposalState !== null &&
+    !proposalState.approved &&
+    (proposalState.proposal.baseVersion !== snapshot.version || proposalState.staleError !== null);
+
+  useEffect(() => {
+    if (isProposalStale && showApproveDialog) {
+      setShowApproveDialog(false);
+    }
+  }, [isProposalStale, showApproveDialog]);
+
+  const loadsBySite = useMemo(
+    () => new Map(snapshot.loads.map((l) => [l.site, l])),
+    [snapshot.loads],
+  );
+
+  const reservedBySite = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of snapshot.sites) {
+      const load = loadsBySite.get(s.site);
+      const activeUnits =
+        load && load.status !== 'CLOSED' && load.status !== 'CANCELLED' ? load.units : 0;
+      map.set(s.site, activeUnits);
+    }
+    return map;
+  }, [snapshot.sites, loadsBySite]);
+
+  const stockBalanceMismatch = useMemo(() => {
+    const { received, available, reserved, inTransit, delivered } = snapshot.stock;
+    return received !== available + reserved + inTransit + delivered;
+  }, [snapshot.stock]);
+
+  const editNeedMutation = useMutation({
+    mutationFn: async ({ site, need }: { site: string; need: number }) => {
+      const existing = editKeyRef.current[site];
+      const key =
+        existing && existing.version === snapshot.version && existing.need === need
+          ? existing.key
+          : crypto.randomUUID();
+      editKeyRef.current[site] = { version: snapshot.version, need, key };
+
+      return apiClient.editNeed(
+        session.roundId,
+        session.token,
+        site,
+        { version: snapshot.version, need },
+        key,
+      );
+    },
+    onSuccess: async (_receipt, vars) => {
+      const oldNeed = editingSite?.need ?? vars.need;
+      delete editKeyRef.current[vars.site];
+      setEditServerError(null);
+      setErrorBanner(null);
+      setProposalState(null);
+      setApprovedReceipt(null);
+      setPreviewError(null);
+      setEditingSite(null);
+      setStatusMessage(
+        t('v1.edit.announcedChanged', {
+          site: vars.site,
+          oldNeed,
+          newNeed: vars.need,
+        }),
+      );
+      await invalidateRound();
+      window.setTimeout(() => {
+        if (lastEditedSiteRef.current) {
+          editTriggerRefs.current[lastEditedSiteRef.current]?.focus();
+        }
+      }, 0);
+    },
+    onError: async (err, vars) => {
+      if (err instanceof ApiError && !err.isUncertainOutcome) {
+        delete editKeyRef.current[vars.site];
+      }
+      setEditServerError(formatApiErrorBanner(err, t, 'coord.err.editNeedFailed'));
+      if (err instanceof ApiError && err.status === 409) {
+        await invalidateRound();
+      }
+    },
+  });
+
+  const previewMutation = useMutation({
+    mutationFn: async () => {
+      const existing = previewKeyRef.current;
+      const key =
+        existing && existing.version === snapshot.version
+          ? existing.key
+          : crypto.randomUUID();
+      previewKeyRef.current = { version: snapshot.version, key };
+
+      return apiClient.createProposal(
+        session.roundId,
+        session.token,
+        { version: snapshot.version },
+        key,
+      );
+    },
+    onSuccess: async (proposal) => {
+      previewKeyRef.current = null;
+      setPreviewError(null);
+      setErrorBanner(null);
+      setApprovedReceipt(null);
+      setProposalState({ proposal, approved: false, staleError: null });
+      setStatusMessage(t('coord.msg.previewReady', { version: proposal.baseVersion }));
+      window.setTimeout(() => {
+        proposalHeadingRef.current?.focus();
+      }, 0);
+    },
+    onError: async (err) => {
+      if (err instanceof ApiError && !err.isUncertainOutcome) {
+        previewKeyRef.current = null;
+      }
+      const msg = formatApiErrorBanner(err, t, 'coord.err.previewFailed');
+      setPreviewError(msg);
+      if (err instanceof ApiError && err.status === 409) {
+        await invalidateRound();
+      }
+    },
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: async ({ proposalId, baseVersion }: { proposalId: string; baseVersion: number }) => {
+      const existing = approveKeyRef.current[proposalId];
+      const key =
+        existing && existing.version === baseVersion
+          ? existing.key
+          : crypto.randomUUID();
+      approveKeyRef.current[proposalId] = { version: baseVersion, key };
+
+      return apiClient.approveProposal(
+        session.roundId,
+        session.token,
+        proposalId,
+        { version: baseVersion },
+        key,
+      );
+    },
+    onSuccess: async (receipt, vars) => {
+      const currentProposal = proposalState?.proposal;
+      delete approveKeyRef.current[vars.proposalId];
+      setUncertainApproval(false);
+      setApproveDialogError(null);
+      setShowApproveDialog(false);
+      setErrorBanner(null);
+
+      const lines: string[] = [];
+      if (currentProposal) {
+        for (const c of currentProposal.changes) {
+          const delta = c.after - c.before;
+          if (delta < 0) {
+            lines.push(
+              `${t('v1.ledger.released')} ${Math.abs(delta)} (${t('coord.siteLabel', { site: c.site })}).`,
+            );
+          } else if (delta > 0) {
+            lines.push(
+              `${t('v1.ledger.reserved')} ${delta} (${t('coord.siteLabel', { site: c.site })}).`,
+            );
+          }
+        }
+      }
+
+      setProposalState(null);
+      setApprovedReceipt({
+        version: receipt.version,
+        summaryLines: lines,
+        balanceSummary: t('coord.msg.approved', { version: receipt.version }),
+      });
+      setStatusMessage(t('coord.msg.approved', { version: receipt.version }));
+      await invalidateRound();
+      window.setTimeout(() => {
+        approvedHeadingRef.current?.focus();
+      }, 0);
+    },
+    onError: async (err, vars) => {
+      const isUncertain = err instanceof ApiError && err.isUncertainOutcome;
+      if (!isUncertain) {
+        delete approveKeyRef.current[vars.proposalId];
+      }
+
+      if (isUncertain) {
+        setUncertainApproval(true);
+        setShowApproveDialog(false);
+        setErrorBanner(null);
+        await invalidateRound();
+        return;
+      }
+
+      const msg = formatApiErrorBanner(err, t, 'coord.err.approveFailed');
+      setApproveDialogError(msg);
+      if (err instanceof ApiError && err.status === 409) {
+        setShowApproveDialog(false);
+        setProposalState((prev) =>
+          prev && prev.proposal.proposalId === vars.proposalId
+            ? { ...prev, staleError: msg }
+            : prev,
+        );
+        await invalidateRound();
+      }
+    },
+  });
+
+  const handleCheckApprovalStatus = async () => {
+    await invalidateRound();
+    if (proposalState && snapshot.version > proposalState.proposal.baseVersion) {
+      delete approveKeyRef.current[proposalState.proposal.proposalId];
+      setUncertainApproval(false);
+      setProposalState(null);
+      setApprovedReceipt({
+        version: snapshot.version,
+        summaryLines: [],
+        balanceSummary: t('coord.msg.approved', { version: snapshot.version }),
+      });
+    }
+  };
+
+  const handleCopyLink = async (role: 'v1' | 'v2', url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedRole(role);
+      setStatusMessage(t('coord.msg.copiedLink', { vol: role.toUpperCase() }));
+      window.setTimeout(() => setCopiedRole(null), 2000);
+    } catch {
+      setErrorBanner(t('coord.err.copyFailed'));
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    setIsResetting(true);
+    setErrorBanner(null);
+    try {
+      const draft = await prepareCreateDraft(
+        snapshotResource === 'hygiene_kits'
+          ? ({ mode: 'design_v3_kits' } as unknown as Parameters<typeof prepareCreateDraft>[0])
+          : { mode: 'demo' },
+      );
+      const created = await apiClient.createRound(draft.request);
+      queryClient.removeQueries({ queryKey: roundQueryKeys.all });
+      editKeyRef.current = {};
+      previewKeyRef.current = null;
+      approveKeyRef.current = {};
+      setProposalState(null);
+      setApprovedReceipt(null);
+      setUncertainApproval(false);
+      setPreviewError(null);
+      setStatusMessage(null);
+      setErrorBanner(null);
+      setCopiedRole(null);
+      setConfirmReset(false);
+      onSessionReplaced({
+        roundId: created.roundId,
+        token: draft.coordinatorToken,
+        role: 'coordinator',
+        expiresAt: created.expiresAt,
+        volunteerLinks: draft.volunteerLinks,
+      });
+    } catch (err) {
+      setErrorBanner(formatApiErrorBanner(err, t, 'coord.err.resetFailed'));
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const syncBlockMsg = getSyncBlockMessage(syncStatus, t);
+  const sortedSites = useMemo(
+    () => snapshot.sites.slice().sort((a, b) => a.site.localeCompare(b.site)),
+    [snapshot.sites],
+  );
+
+  // Derive proposal status & actionable changes
+  const activeProposal = proposalState && !isProposalStale ? proposalState.proposal : null;
+  const actionableChanges = useMemo(
+    () =>
+      activeProposal
+        ? activeProposal.changes.filter((c) => c.after !== c.before)
+        : [],
+    [activeProposal],
+  );
+  const projectedBySite = useMemo(() => {
+    const map = new Map(reservedBySite);
+    if (activeProposal) {
+      for (const c of activeProposal.changes) {
+        map.set(c.site, c.after);
+      }
+    }
+    return map;
+  }, [reservedBySite, activeProposal]);
+
+  const changesBySite = useMemo(
+    () => new Map(activeProposal?.changes.map((c) => [c.site, c]) ?? []),
+    [activeProposal],
+  );
+
+  // Identify held sites in live state (outstanding >= minimum but reserved == 0)
+  const heldSite = useMemo(() => {
+    for (const s of sortedSites) {
+      const res = reservedBySite.get(s.site) ?? 0;
+      const outstanding = Math.max(0, s.need - s.delivered);
+      if (outstanding >= s.minimum && res === 0) {
+        return s;
+      }
+    }
+    return null;
+  }, [sortedSites, reservedBySite]);
+
+  const packBlockedSite = useMemo(() => {
+    if (!activeProposal) return null;
+    for (const c of activeProposal.changes) {
+      if ((c.blockers as string[] | undefined)?.includes('PACK_SIZE_PREVENTS_ALLOCATION')) {
+        const s = sortedSites.find((site) => site.site === c.site);
+        if (s) return s;
+      }
+    }
+    return null;
+  }, [activeProposal, sortedSites]);
+
+  // Build exact approval dialog body
+  const approveDialogBody = useMemo(() => {
+    if (!activeProposal) return '';
+    const releases = actionableChanges.filter((c) => c.after < c.before);
+    const reserves = actionableChanges.filter((c) => c.after > c.before);
+    if (packSize <= 1 && releases.length === 1 && reserves.length === 1) {
+      const rel = releases[0]!;
+      const res = reserves[0]!;
+      return t('v1.approveDialog.demoBody', {
+        release: rel.before - rel.after,
+        fromSite: rel.site,
+        reserve: res.after - res.before,
+        toSite: res.site,
+        available: activeProposal.availableAfter,
+      });
+    }
+    if (packSize > 1) {
+      const summary = actionableChanges
+        .map((c) => {
+          const delta = c.after - c.before;
+          const verb = delta < 0 ? t('v1.ledger.released') : t('v1.ledger.reserved');
+          return `${verb} ${formatUnitsAndPacks(Math.abs(delta), snapshotResource, packSize, t)} (${t('coord.siteLabel', { site: c.site })})`;
+        })
+        .join(', ');
+      const availPacks = Math.floor(activeProposal.availableAfter / packSize);
+      return t('v3.approveDialog.kitsBody', {
+        summary,
+        available: activeProposal.availableAfter,
+        unit: formatUnitWord(snapshotResource, activeProposal.availableAfter, t),
+        availPacks,
+        packUnit: formatPackWord(availPacks, t),
+      });
+    }
+    return t('v1.approveDialog.genericBody', {
+      count: actionableChanges.length,
+      available: activeProposal.availableAfter,
+    });
+  }, [activeProposal, actionableChanges, packSize, snapshotResource, t]);
+
+  isMutatingRef.current =
+    editNeedMutation.isPending ||
+    previewMutation.isPending ||
+    approveMutation.isPending ||
+    isResetting;
+
+  const handleResourceSelect = (nextResource: ResourceKind) => {
+    if (nextResource === snapshotResource || !onSwitchResource) return;
+    if (editingSite !== null && editSheetDirty) {
+      setErrorBanner(t('v3.switchGuardUnsaved'));
+      return;
+    }
+    if (isMutatingRef.current) {
+      setErrorBanner(t('v3.switchGuardMutating'));
+      return;
+    }
+    setProposalState(null);
+    setApprovedReceipt(null);
+    setShowApproveDialog(false);
+    setEditingSite(null);
+    setErrorBanner(null);
+    onSwitchResource(nextResource);
+  };
+
+  const hasEligibleDispatchTasks = useMemo(
+    () =>
+      snapshot.loads.some(
+        (l) =>
+          l.status === 'OPEN' ||
+          l.status === 'CLAIMED' ||
+          l.status === 'OUT' ||
+          l.status === 'RETURN_DUE',
+      ),
+    [snapshot.loads],
+  );
+
+  const navigateToSection = (section: 'allocation' | 'dispatch' | 'ledger') => {
+    setActiveNav(section);
+    setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (section === 'dispatch') {
+        url.searchParams.set('view', 'dispatch');
+      } else {
+        url.searchParams.delete('view');
+        url.searchParams.delete('tab');
+        url.searchParams.delete('task');
+      }
+      window.history.replaceState(null, '', url.toString());
+    }
+    if (section !== 'dispatch') {
+      window.setTimeout(() => {
+        const target = document.getElementById(section);
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target?.focus();
+      }, 0);
+    }
+  };
+
+  return (
+    <div className="v1-shell">
+      <a className="skip-link" href="#allocation">
+        {t('v1.skipToContent')}
+      </a>
+
+      {/* 208px Midnight Navigation Rail */}
+      <aside className={`v1-rail ${mobileMenuOpen ? 'open' : ''}`} aria-label="Primary navigation">
+        <div className="v1-rail-brand">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="7" height="7" rx="1.5" fill="#DDEEFF" />
+            <rect x="11" y="5" width="7" height="7" rx="1.5" fill="#185ABD" />
+            <rect x="2" y="11" width="7" height="7" rx="1.5" fill="#DDEEFF" fillOpacity="0.6" />
+          </svg>
+          <span>{t('v1.brand')}</span>
+        </div>
+
+        <nav className="v1-rail-nav">
+          <a
+            href="#allocation"
+            className={`v1-rail-link ${activeNav === 'allocation' ? 'active' : ''}`}
+            aria-current={activeNav === 'allocation' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('allocation');
+            }}
+          >
+            <span className="v1-rail-dot" aria-hidden="true" />
+            <span>{t('v1.nav.allocation')}</span>
+          </a>
+          <a
+            href="#dispatch"
+            className={`v1-rail-link ${activeNav === 'dispatch' ? 'active' : ''}`}
+            aria-current={activeNav === 'dispatch' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('dispatch');
+            }}
+          >
+            <span className="v1-rail-dot" aria-hidden="true" />
+            <span>{t('v1.nav.dispatch')}</span>
+          </a>
+          <a
+            href="#ledger"
+            className={`v1-rail-link ${activeNav === 'ledger' ? 'active' : ''}`}
+            aria-current={activeNav === 'ledger' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('ledger');
+            }}
+          >
+            <span className="v1-rail-dot" aria-hidden="true" />
+            <span>{t('v1.nav.ledger')}</span>
+          </a>
+        </nav>
+      </aside>
+
+      <div className="v1-main-column">
+        {/* 64px Header */}
+        <header className="v1-header">
+          <div className="v1-header-left">
+            <button
+              type="button"
+              className="v1-mobile-menu-btn"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              {t('v1.nav.menuBtn')}
+            </button>
+            <h1 className="v1-page-title">
+              {activeNav === 'dispatch' ? t('v2.header.title') : t('v1.brand')}
+            </h1>
+            {onSwitchResource && activeNav !== 'dispatch' && (
+              <label className="v3-resource-control">
+                <span>{t('v3.resourceLabel')}</span>
+                <select
+                  className="v3-resource-select"
+                  value={snapshotResource}
+                  onChange={(e) => handleResourceSelect(e.target.value as ResourceKind)}
+                >
+                  <option value="blankets">{t('v3.resource.blankets')}</option>
+                  <option value="hygiene_kits">{t('v3.resource.hygiene_kits')}</option>
+                </select>
+              </label>
+            )}
+          </div>
+
+          <div className="v1-header-right">
+            <span className="v1-badge-sim">{t('badge.simulated')}</span>
+            <span className="v1-badge-role">{t('role.coordinator')}</span>
+            <span className="v1-header-meta tabular-nums">
+              v{snapshot.version} ·{' '}
+              {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs) : '—'}
+            </span>
+            <LanguageSwitch />
+            <button
+              type="button"
+              className="v1-btn-secondary"
+              onClick={() => setConfirmReset((v) => !v)}
+            >
+              {t('topbar.resetBtn')}
+            </button>
+          </div>
+        </header>
+
+        <main className="v1-workspace">
+          {/* Polite live announcements */}
+          <div className="sr-live" role="status" aria-live="polite">
+            {statusMessage ?? ''}
+          </div>
+
+          {confirmReset && (
+            <section className="card alert-card" role="dialog" aria-label={t('coord.resetDialogAria')}>
+              <p>
+                <strong>{t('coord.resetTitle')}</strong> {t('coord.resetDesc')}
+              </p>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="v1-btn-primary-lg"
+                  onClick={handleConfirmReset}
+                  disabled={isResetting}
+                >
+                  {isResetting ? t('coord.resetConfirming') : t('coord.resetConfirmBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="v1-btn-secondary"
+                  onClick={() => setConfirmReset(false)}
+                  disabled={isResetting}
+                >
+                  {t('coord.cancelBtn')}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {syncBlockMsg && (
+            <div className="alert alert-warn" role="status">
+              {syncBlockMsg}
+            </div>
+          )}
+
+          {errorBanner && (
+            <div className="alert alert-error" role="alert">
+              {errorBanner}
+            </div>
+          )}
+
+          {activeNav === 'dispatch' ? (
+            <DispatchView
+              session={session}
+              snapshot={snapshot}
+              syncStatus={syncStatus}
+              onAnnouncement={setStatusMessage}
+            />
+          ) : (
+            <div className="v1-sheet-card">
+            {/* Section 1: Allocation / Proposal Review */}
+            <section
+              id="allocation"
+              tabIndex={-1}
+              className="v1-section"
+              aria-labelledby="allocation-heading"
+            >
+              <div className="v1-section-head">
+                <div className="v1-section-title-group">
+                  <h2
+                    id="allocation-heading"
+                    ref={approvedReceipt ? approvedHeadingRef : proposalHeadingRef}
+                    tabIndex={-1}
+                    className="v1-section-heading"
+                  >
+                    {approvedReceipt
+                      ? t('v1.status.approved')
+                      : activeProposal
+                        ? t('coord.proposalHeading')
+                        : t('v1.bar.liveAllocation')}
+                  </h2>
+
+                  {stockBalanceMismatch && (
+                    <span className="v1-status-pill v1-status-pill--error">
+                      {t('v1.status.balanceReview')}
+                    </span>
+                  )}
+                  {!stockBalanceMismatch && isProposalStale && (
+                    <span className="v1-status-pill v1-status-pill--stale">
+                      {t('v1.status.stale')}
+                    </span>
+                  )}
+                  {!stockBalanceMismatch && activeProposal && actionableChanges.length > 0 && (
+                    <span className="v1-status-pill v1-status-pill--pending">
+                      {t('v1.status.pendingApproval')}
+                    </span>
+                  )}
+                  {!stockBalanceMismatch && approvedReceipt && (
+                    <span className="v1-status-pill v1-status-pill--approved">
+                      ✓ {t('v1.status.approved')}
+                    </span>
+                  )}
+                </div>
+
+                <span className="v1-total-label tabular-nums">
+                  {packSize > 1
+                    ? t('v3.header.totalUnitsPacks', {
+                        total: snapshot.stock.received,
+                        unit: formatUnitWord(snapshotResource, snapshot.stock.received, t),
+                        packs: Math.floor(snapshot.stock.received / packSize),
+                        packUnit: formatPackWord(Math.floor(snapshot.stock.received / packSize), t),
+                      })
+                    : t('v1.header.totalBlankets', { total: snapshot.stock.received })}
+                </span>
+              </div>
+
+              <div className="v1-proposal-split">
+                <div className="v1-bars-col">
+                  <StockComparisonBar
+                    label={t('v1.bar.liveAllocation')}
+                    totalReceived={snapshot.stock.received}
+                    sites={sortedSites}
+                    reservedBySite={reservedBySite}
+                    available={snapshot.stock.available}
+                  />
+
+                  {activeProposal && actionableChanges.length > 0 && !isProposalStale && (
+                    <StockComparisonBar
+                      label={t('v1.bar.afterApproval')}
+                      totalReceived={snapshot.stock.received}
+                      sites={sortedSites}
+                      reservedBySite={projectedBySite}
+                      available={activeProposal.availableAfter}
+                      projected
+                    />
+                  )}
+                </div>
+
+                {/* Right Decision Column (38%) */}
+                <div className="v1-decision-col">
+                  {stockBalanceMismatch ? (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">{t('v1.status.balanceReview')}</h3>
+                        <p className="v1-decision-body">{t('v1.decision.balanceMismatchBody')}</p>
+                      </div>
+                      <div className="v1-decision-actions">
+                        <button
+                          type="button"
+                          className="v1-btn-primary-lg"
+                          onClick={() => void invalidateRound()}
+                        >
+                          {t('v1.decision.reloadBtn')}
+                        </button>
+                      </div>
+                    </>
+                  ) : uncertainApproval ? (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">{t('v1.decision.checkingApproval')}</h3>
+                      </div>
+                      <div className="v1-decision-actions">
+                        <button
+                          type="button"
+                          className="v1-btn-primary-lg"
+                          onClick={() => void handleCheckApprovalStatus()}
+                        >
+                          {t('v1.decision.checkStatusBtn')}
+                        </button>
+                      </div>
+                    </>
+                  ) : isProposalStale ? (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">{t('v1.decision.staleHeadline')}</h3>
+                        <p className="v1-decision-body">{t('v1.decision.staleBody')}</p>
+                      </div>
+                      <div className="v1-decision-actions">
+                        <button
+                          type="button"
+                          className="v1-btn-primary-lg"
+                          onClick={() => previewMutation.mutate()}
+                          disabled={syncStatus.writesBlocked || previewMutation.isPending}
+                        >
+                          {previewMutation.isPending
+                            ? t('v1.decision.previewing')
+                            : t('v1.decision.refreshPreviewBtn')}
+                        </button>
+                      </div>
+                    </>
+                  ) : previewMutation.isPending ? (
+                    <div>
+                      <h3 className="v1-decision-headline">{t('v1.decision.previewing')}</h3>
+                    </div>
+                  ) : previewError ? (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">
+                          {t('v1.decision.previewFailedHeadline')}
+                        </h3>
+                        <p className="v1-decision-body">{previewError}</p>
+                      </div>
+                      <div className="v1-decision-actions">
+                        <button
+                          type="button"
+                          className="v1-btn-primary-lg"
+                          onClick={() => previewMutation.mutate()}
+                          disabled={syncStatus.writesBlocked}
+                        >
+                          {t('v1.decision.retryPreviewBtn')}
+                        </button>
+                      </div>
+                    </>
+                  ) : approvedReceipt ? (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">{t('v1.status.approved')}</h3>
+                        {approvedReceipt.summaryLines.map((line, i) => (
+                          <p key={i} className="v1-decision-body">
+                            {line}
+                          </p>
+                        ))}
+                      </div>
+                      <div className="v1-decision-actions">
+                        <div className="btn-row">
+                          <button
+                            type="button"
+                            className="v1-btn-primary-lg"
+                            onClick={() => {
+                              navigateToSection('ledger');
+                              window.setTimeout(() => {
+                                newestLedgerGroupRef.current?.focus();
+                              }, 50);
+                            }}
+                          >
+                            {t('v1.decision.viewLedgerBtn')}
+                          </button>
+                          {hasEligibleDispatchTasks && (
+                            <button
+                              type="button"
+                              className="v1-btn-secondary"
+                              onClick={() => navigateToSection('dispatch')}
+                            >
+                              {t('v1.decision.openDispatchBtn')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : activeProposal ? (
+                    actionableChanges.length === 0 ? (
+                      <>
+                        <div>
+                          <h3 className="v1-decision-headline">
+                            {packBlockedSite
+                              ? t('v3.decision.packPreventsHeadline')
+                              : heldSite
+                                ? t('v1.decision.insufficientHeadline')
+                                : t('v1.decision.noChangesHeadline')}
+                          </h3>
+                          <p className="v1-decision-body">
+                            {packBlockedSite
+                              ? t('v3.decision.packPreventsBody', {
+                                  minimum: packBlockedSite.minimum,
+                                  packSize,
+                                })
+                              : heldSite
+                                ? t('v1.decision.insufficientBody', {
+                                    site: heldSite.site,
+                                    minimum: heldSite.minimum,
+                                    available: snapshot.stock.available,
+                                    short: Math.max(0, heldSite.minimum - snapshot.stock.available),
+                                  })
+                                : t('v1.decision.noChangesBody')}
+                          </p>
+                        </div>
+                        <div className="v1-decision-actions">
+                          <button
+                            type="button"
+                            className="v1-btn-secondary"
+                            onClick={() => siteTableRef.current?.focus()}
+                          >
+                            {t('v1.decision.reviewNeedsBtn')}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <h3 className="v1-decision-headline">
+                            {actionableChanges
+                              .map((c) => {
+                                const delta = c.after - c.before;
+                                if (packSize > 1) {
+                                  const packs = Math.floor(Math.abs(delta) / packSize);
+                                  const verb =
+                                    delta < 0 ? t('v1.ledger.released') : t('v1.ledger.reserved');
+                                  return `${verb} ${packs} ${formatPackWord(packs, t)}`;
+                                }
+                                return delta < 0
+                                  ? `${t('v1.ledger.released')} ${Math.abs(delta)}`
+                                  : `${t('v1.ledger.reserved')} ${delta}`;
+                              })
+                              .join(' · ')}
+                          </h3>
+                          <p className="v1-decision-body">{approveDialogBody}</p>
+                        </div>
+                        <div className="v1-decision-actions">
+                          <button
+                            ref={approveTriggerRef}
+                            type="button"
+                            className="v1-btn-primary-lg"
+                            onClick={() => {
+                              setApproveDialogError(null);
+                              setShowApproveDialog(true);
+                            }}
+                            disabled={
+                              syncStatus.writesBlocked ||
+                              approveMutation.isPending ||
+                              stockBalanceMismatch
+                            }
+                          >
+                            {t('v1.decision.approveProposalBtn')}
+                          </button>
+                          <p className="v1-decision-helper">{t('v1.decision.approveHelper')}</p>
+                        </div>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <div>
+                        <h3 className="v1-decision-headline">
+                          {heldSite
+                            ? t('v1.decision.shortHeadline', {
+                                site: heldSite.site,
+                                short: Math.max(0, heldSite.minimum - snapshot.stock.available),
+                              })
+                            : t('coord.proposalHeading')}
+                        </h3>
+                        <p className="v1-decision-body">
+                          {heldSite
+                            ? t('v1.decision.shortBody', {
+                                site: heldSite.site,
+                                minimum: heldSite.minimum,
+                                available: snapshot.stock.available,
+                              })
+                            : t('coord.proposalSubtitle')}
+                        </p>
+                      </div>
+                      <div className="v1-decision-actions">
+                        <button
+                          type="button"
+                          className="v1-btn-primary-lg"
+                          onClick={() => previewMutation.mutate()}
+                          disabled={syncStatus.writesBlocked || previewMutation.isPending}
+                        >
+                          {t('coord.previewBtn')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Section 2: Site Needs Table */}
+            <section className="v1-section" aria-labelledby="sites-heading">
+              <div className="v1-section-head">
+                <div className="v1-section-title-group">
+                  <h2 id="sites-heading" className="v1-section-heading">
+                    {t('v1.table.heading')}
+                  </h2>
+                  {packSize > 1 && (
+                    <span className="v3-whole-packs-note">
+                      {t('v3.table.wholePacksNote', {
+                        packSize,
+                        unit: formatUnitWord(snapshotResource, packSize, t),
+                      })}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="v1-table-wrap">
+                <table ref={siteTableRef} tabIndex={-1} className="v1-site-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('v1.table.colSite')}</th>
+                      <th scope="col" className="num">
+                        {packSize > 1
+                          ? t('v3.table.needWithUnit', {
+                              unit: formatUnitWord(snapshotResource, 2, t),
+                            })
+                          : t('v1.table.colConfirmedNeed')}
+                      </th>
+                      <th scope="col" className="num">
+                        {t('v1.table.colReservedNow')}
+                      </th>
+                      {activeProposal && !isProposalStale ? (
+                        <>
+                          <th scope="col" className="num">
+                            {t('v1.table.colProposed')}
+                          </th>
+                          {packSize > 1 && (
+                            <th scope="col" className="num">
+                              {t('v3.table.colPacks')}
+                            </th>
+                          )}
+                          <th scope="col" className="num">
+                            {t('v1.table.colChange')}
+                          </th>
+                        </>
+                      ) : (
+                        <>
+                          {packSize > 1 && (
+                            <th scope="col" className="num">
+                              {t('v3.table.colPacks')}
+                            </th>
+                          )}
+                          <th scope="col">{t('v1.table.colStatus')}</th>
+                        </>
+                      )}
+                      <th scope="col">{t('v1.table.colAction')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedSites.map((site) => {
+                      const reservedNow = reservedBySite.get(site.site) ?? 0;
+                      const outstanding = Math.max(0, site.need - site.delivered);
+                      const isHeld = outstanding >= site.minimum && reservedNow === 0;
+                      const isCovered = reservedNow >= outstanding && outstanding > 0;
+                      const proposalChange = changesBySite.get(site.site);
+                      const delta = proposalChange
+                        ? proposalChange.after - proposalChange.before
+                        : 0;
+
+                      return (
+                        <tr key={site.site} className={isHeld ? 'has-subline' : undefined}>
+                          <td>
+                            <div className="v1-site-name-cell">
+                              <div className="v1-site-name-row">
+                                <strong>{t('coord.siteLabel', { site: site.site })}</strong>
+                                {isHeld && (
+                                  <span className="v1-status-pill v1-status-pill--held">
+                                    {t('v1.status.held')}
+                                  </span>
+                                )}
+                              </div>
+                              {isHeld && (
+                                <span className="v1-site-subline">
+                                  {t('v1.table.minInOneTrip', { min: site.minimum })}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="num">{site.need}</td>
+                          <td className="num">{reservedNow}</td>
+                          {activeProposal && !isProposalStale ? (
+                            <>
+                              <td className="num">{proposalChange?.after ?? reservedNow}</td>
+                              {packSize > 1 && (
+                                <td className="num">
+                                  {Math.floor((proposalChange?.after ?? reservedNow) / packSize)}
+                                </td>
+                              )}
+                              <td className="num">
+                                <span
+                                  className={
+                                    delta > 0
+                                      ? 'v1-delta-pos'
+                                      : delta < 0
+                                        ? 'v1-delta-neg'
+                                        : 'muted'
+                                  }
+                                >
+                                  {delta > 0 ? `+${delta}` : delta < 0 ? `−${Math.abs(delta)}` : '0'}
+                                </span>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              {packSize > 1 && (
+                                <td className="num">{Math.floor(reservedNow / packSize)}</td>
+                              )}
+                              <td>
+                                {isHeld
+                                  ? t('v1.status.held')
+                                  : isCovered
+                                    ? t('v1.status.covered')
+                                    : outstanding > 0
+                                      ? t('v1.status.short')
+                                      : t('v1.status.covered')}
+                              </td>
+                            </>
+                          )}
+                          <td>
+                            <button
+                              ref={(el) => {
+                                editTriggerRefs.current[site.site] = el;
+                              }}
+                              type="button"
+                              className="v1-btn-secondary"
+                              aria-label={t('v1.table.editNeedAria', { site: site.site })}
+                              disabled={syncStatus.writesBlocked || editNeedMutation.isPending}
+                              onClick={() => {
+                                lastEditedSiteRef.current = site.site;
+                                setEditServerError(null);
+                                setEditingSite(site);
+                              }}
+                            >
+                              {t('v1.table.editNeedBtn')}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Section 3: Allocation Ledger + V3 Export */}
+            <LedgerSection
+              session={session}
+              snapshot={snapshot}
+              newestGroupRef={newestLedgerGroupRef}
+            />
+          </div>
+          )}
+
+          {/* Volunteer Capability Links (preserved for E2E & demo sharing) */}
+          {session.volunteerLinks && (
+            <section className="card" aria-labelledby="links-heading">
+              <h2 id="links-heading">{t('coord.linksHeading')}</h2>
+              <p className="muted">{t('coord.linksSubtitle')}</p>
+              <div className="links-grid">
+                {(['v1', 'v2'] as const).map((vol) => {
+                  const url = session.volunteerLinks![vol];
+                  const label = vol.toUpperCase();
+                  return (
+                    <article key={vol} className="link-card">
+                      <h3>{t('coord.volunteerHeading', { vol: label })}</h3>
+                      <QrCode value={url} label={t('coord.qrAlt', { vol: label })} />
+                      <div className="btn-row">
+                        <button
+                          type="button"
+                          className="v1-btn-secondary"
+                          onClick={() => handleCopyLink(vol, url)}
+                        >
+                          {copiedRole === vol
+                            ? t('coord.copiedBtn')
+                            : t('coord.copyLinkBtn', { vol: label })}
+                        </button>
+                        <a
+                          className="v1-btn-secondary"
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                        >
+                          {t('coord.openTabBtn', { vol: label })}
+                        </a>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {editingSite && (
+        <EditNeedSheet
+          site={editingSite}
+          reservedNow={reservedBySite.get(editingSite.site) ?? 0}
+          resource={snapshotResource}
+          isSaving={editNeedMutation.isPending}
+          serverError={editServerError}
+          onDirtyChange={setEditSheetDirty}
+          onClose={() => {
+            setEditingSite(null);
+            setEditSheetDirty(false);
+            setEditServerError(null);
+            window.setTimeout(() => {
+              if (lastEditedSiteRef.current) {
+                editTriggerRefs.current[lastEditedSiteRef.current]?.focus();
+              }
+            }, 0);
+          }}
+          onSave={async (siteCode, need) => {
+            await editNeedMutation.mutateAsync({ site: siteCode, need });
+          }}
+        />
+      )}
+
+      {showApproveDialog && activeProposal && (
+        <ApproveAlertDialog
+          bodyText={approveDialogBody}
+          isApproving={approveMutation.isPending}
+          errorText={approveDialogError}
+          onCancel={() => {
+            setShowApproveDialog(false);
+            setApproveDialogError(null);
+            window.setTimeout(() => {
+              approveTriggerRef.current?.focus();
+            }, 0);
+          }}
+          onConfirm={() => {
+            approveMutation.mutate({
+              proposalId: activeProposal.proposalId,
+              baseVersion: activeProposal.baseVersion,
+            });
+          }}
+        />
+      )}
+    </div>
+  );
+}

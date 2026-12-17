@@ -1,0 +1,5 @@
+{
+  "code": "STALE_INSTRUCTION",
+  "message": "The load changed. Review the latest instruction.",
+  "requestId": "req-123"
+}

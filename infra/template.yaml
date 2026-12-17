@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Niyojan Night Round - HTTP API, Python 3.12 Lambda, DynamoDB single-table,
+  and CloudWatch Logs with least-privilege IAM and 7-day log retention.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - test
+      - demo
+      - prod
+    Description: Deployment stage name (distinct per environment).
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Exact allowed CORS origin (e.g., https://main.<appId>.amplifyapp.com).
+  CreationEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Feature flag to allow or pause public round creation.
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues:
+      - DEBUG
+      - INFO
+      - WARNING
+      - ERROR
+    Description: Lambda structured log level.
+  TtlHours:
+    Type: Number
+    Default: 8
+    MinValue: 1
+    MaxValue: 168
+    Description: Round expiry and DynamoDB TTL duration in hours.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 8
+    MemorySize: 256
+    Architectures:
+      - x86_64
+
+Resources:
+  RoundsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub niyojan-${Stage}-rounds
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/niyojan-${Stage}-http-api
+      RetentionInDays: 7
+
+  FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/niyojan-${Stage}-api
+      RetentionInDays: 7
+
+  NiyojanHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowMethods:
+          - GET
+          - PUT
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - Idempotency-Key
+        ExposeHeaders:
+          - Retry-After
+        AllowCredentials: false
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 60
+      RouteSettings:
+        POST /v1/rounds:
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 3
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","route":"$context.routeKey","status":$context.status,"latency":$context.responseLatency}'
+
+  NiyojanFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub niyojan-${Stage}-lambda-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DynamoDBRoundTableAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:ConditionCheckItem
+                Resource: !GetAtt RoundsTable.Arn
+        - PolicyName: CloudWatchOwnLogGroupWrite
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${FunctionLogGroup.Arn}:*
+
+  NiyojanFunction:
+    Type: AWS::Serverless::Function
+    DependsOn:
+      - FunctionLogGroup
+    Properties:
+      FunctionName: !Sub niyojan-${Stage}-api
+      CodeUri: ../backend/src
+      Handler: handler.lambda_handler
+      Role: !GetAtt NiyojanFunctionRole.Arn
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref RoundsTable
+          CREATION_ENABLED: !Ref CreationEnabled
+          LOG_LEVEL: !Ref LogLevel
+          TTL_HOURS: !Ref TtlHours
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Events:
+        CreateRound:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds
+            Method: POST
+        GetSnapshot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}
+            Method: GET
+        GetLedger:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/ledger
+            Method: GET
+        EditNeed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/needs/{site}
+            Method: PUT
+        PreviewProposal:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/proposals
+            Method: POST
+        ApproveProposal:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/proposals/{proposalId}/approve
+            Method: POST
+        ClaimLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/loads/{loadId}/claim
+            Method: POST
+        PickupLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/loads/{loadId}/pickup
+            Method: POST
+        DeliverLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/loads/{loadId}/deliver
+            Method: POST
+        ReturnLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/loads/{loadId}/return
+            Method: POST
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for the HTTP API stage (append /v1/... for endpoints).
+    Value: !Sub https://${NiyojanHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${Stage}
+  TableName:
+    Description: DynamoDB table name for Niyojan rounds.
+    Value: !Ref RoundsTable
+  FunctionName:
+    Description: Lambda function name.
+    Value: !Ref NiyojanFunction

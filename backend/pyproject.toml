@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "niyojan-backend"
+version = "1.0.0"
+description = "Niyojan Night Round backend (Python 3.12 Lambda + pure domain)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.10.0,<3.0.0",
+    "boto3>=1.35.0,<2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<10.0.0",
+    "hypothesis>=6.115.0,<7.0.0",
+    "jsonschema>=4.23.0,<5.0.0",
+    "openapi-core>=0.19.4,<1.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["../tests"]

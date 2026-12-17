@@ -1,0 +1,15 @@
+{
+  "proposalId": "33333333-3333-4333-8333-333333333333",
+  "baseVersion": 2,
+  "availableAfter": 7,
+  "changes": [
+    {
+      "site": "A",
+      "before": 20,
+      "after": 8,
+      "remaining": 0,
+      "shortBy": 0,
+      "reason": "UNKNOWN_REASON"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "proposalId": "33333333-3333-4333-8333-333333333333",
+  "baseVersion": 2,
+  "availableAfter": 7,
+  "changes": [
+    {
+      "site": "A",
+      "before": 20,
+      "after": 8,
+      "remaining": 0,
+      "shortBy": 0,
+      "reason": "RELEASE",
+      "blockers": []
+    },
+    {
+      "site": "B",
+      "before": 0,
+      "after": 15,
+      "remaining": 0,
+      "shortBy": 0,
+      "reason": "ALLOCATE",
+      "blockers": []
+    },
+    {
+      "site": "C",
+      "before": 0,
+      "after": 0,
+      "remaining": 12,
+      "shortBy": 2,
+      "reason": "HELD",
+      "blockers": ["LOW_STOCK"]
+    }
+  ]
+}

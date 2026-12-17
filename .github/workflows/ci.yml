@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      dynamodb-local:
+        image: amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+        ports:
+          - 8000:8000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/src/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            contracts/package-lock.json
+            web/package-lock.json
+
+      - name: Install Python dependencies and Playwright Chromium
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -r backend/requirements-dev.txt
+          .venv/bin/python -m pip install playwright
+          .venv/bin/python -m playwright install --with-deps chromium
+
+      - name: Install contracts and web dependencies from lockfiles
+        run: |
+          (cd contracts && npm ci)
+          (cd web && npm ci)
+
+      - name: Contracts check and type drift verification
+        run: |
+          (cd contracts && npm run check)
+          git diff --exit-code -- contracts/generated/api.ts
+
+      - name: Frontend typecheck, lint, and build
+        run: |
+          (cd web && npm run typecheck && npm run lint && npm run build)
+
+      - name: Run full pytest suite with required DynamoDB Local and Playwright
+        env:
+          NIYOJAN_REQUIRE_DB: '1'
+          DYNAMODB_LOCAL_ENDPOINT: http://127.0.0.1:8000
+        run: |
+          .venv/bin/python -m pytest -v
+
+      - name: Validate infra/template.yaml YAML syntax
+        run: |
+          .venv/bin/python -c "import yaml; CFN=type('CFN',(yaml.SafeLoader,),{}); [CFN.add_constructor('!'+t, lambda l,n: l.construct_scalar(n) if isinstance(n,yaml.ScalarNode) else l.construct_sequence(n) if isinstance(n,yaml.SequenceNode) else l.construct_mapping(n)) for t in ['Ref','Sub','GetAtt','If','Not','Equals','And','Or','Join','Select','Split','FindInMap','Base64','GetAZs','ImportValue']]; yaml.load(open('infra/template.yaml', encoding='utf-8'), Loader=CFN); print('YAML OK')"

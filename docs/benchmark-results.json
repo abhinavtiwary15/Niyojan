@@ -1,0 +1,603 @@
+{
+  "simulated": true,
+  "seed": 20261217,
+  "cases": 200,
+  "policies": {
+    "niyojan_v2": {
+      "cases": 200,
+      "total_confirmed_need": 10959,
+      "total_covered_units": 4828,
+      "total_uncovered_demand": 6131,
+      "priority_weighted_uncovered_demand": 50069,
+      "coverage_rate": 0.440551,
+      "mean_site_coverage_rate": 0.487806,
+      "mean_uncovered_per_case": 30.655,
+      "mean_weighted_uncovered_per_case": 250.345,
+      "reservation_change_count": 519,
+      "reservation_change_units": 4469,
+      "unused_available_stock": 456,
+      "mean_unused_available_stock": 2.28,
+      "conservation_violations": 0
+    },
+    "fcfs_preserve": {
+      "cases": 200,
+      "total_confirmed_need": 10959,
+      "total_covered_units": 4387,
+      "total_uncovered_demand": 6572,
+      "priority_weighted_uncovered_demand": 66276,
+      "coverage_rate": 0.40031,
+      "mean_site_coverage_rate": 0.489441,
+      "mean_uncovered_per_case": 32.86,
+      "mean_weighted_uncovered_per_case": 331.38,
+      "reservation_change_count": 447,
+      "reservation_change_units": 3594,
+      "unused_available_stock": 463,
+      "mean_unused_available_stock": 2.315,
+      "conservation_violations": 0
+    },
+    "fcfs_release": {
+      "cases": 200,
+      "total_confirmed_need": 10959,
+      "total_covered_units": 4832,
+      "total_uncovered_demand": 6127,
+      "priority_weighted_uncovered_demand": 59303,
+      "coverage_rate": 0.440916,
+      "mean_site_coverage_rate": 0.523635,
+      "mean_uncovered_per_case": 30.635,
+      "mean_weighted_uncovered_per_case": 296.515,
+      "reservation_change_count": 538,
+      "reservation_change_units": 4473,
+      "unused_available_stock": 452,
+      "mean_unused_available_stock": 2.26,
+      "conservation_violations": 0
+    }
+  },
+  "comparisons": {
+    "niyojan_v2_vs_fcfs_preserve": {
+      "priority_weighted_uncovered": {
+        "wins": 111,
+        "ties": 89,
+        "losses": 0
+      },
+      "total_uncovered": {
+        "wins": 43,
+        "ties": 132,
+        "losses": 25
+      },
+      "unused_available_stock": {
+        "wins": 24,
+        "ties": 145,
+        "losses": 31
+      }
+    },
+    "niyojan_v2_vs_fcfs_release": {
+      "priority_weighted_uncovered": {
+        "wins": 82,
+        "ties": 118,
+        "losses": 0
+      },
+      "total_uncovered": {
+        "wins": 8,
+        "ties": 165,
+        "losses": 27
+      },
+      "unused_available_stock": {
+        "wins": 8,
+        "ties": 165,
+        "losses": 27
+      }
+    }
+  },
+  "categories": {
+    "scarcity_priority": {
+      "cases": 40,
+      "policies": {
+        "niyojan_v2": {
+          "cases": 40,
+          "total_confirmed_need": 3235,
+          "total_covered_units": 1529,
+          "total_uncovered_demand": 1706,
+          "priority_weighted_uncovered_demand": 13256,
+          "coverage_rate": 0.472643,
+          "mean_site_coverage_rate": 0.494843,
+          "mean_uncovered_per_case": 42.65,
+          "mean_weighted_uncovered_per_case": 331.4,
+          "reservation_change_count": 129,
+          "reservation_change_units": 1529,
+          "unused_available_stock": 171,
+          "mean_unused_available_stock": 4.275,
+          "conservation_violations": 0
+        },
+        "fcfs_preserve": {
+          "cases": 40,
+          "total_confirmed_need": 3235,
+          "total_covered_units": 1531,
+          "total_uncovered_demand": 1704,
+          "priority_weighted_uncovered_demand": 18791,
+          "coverage_rate": 0.473261,
+          "mean_site_coverage_rate": 0.508165,
+          "mean_uncovered_per_case": 42.6,
+          "mean_weighted_uncovered_per_case": 469.775,
+          "reservation_change_count": 132,
+          "reservation_change_units": 1531,
+          "unused_available_stock": 169,
+          "mean_unused_available_stock": 4.225,
+          "conservation_violations": 0
+        },
+        "fcfs_release": {
+          "cases": 40,
+          "total_confirmed_need": 3235,
+          "total_covered_units": 1531,
+          "total_uncovered_demand": 1704,
+          "priority_weighted_uncovered_demand": 18791,
+          "coverage_rate": 0.473261,
+          "mean_site_coverage_rate": 0.508165,
+          "mean_uncovered_per_case": 42.6,
+          "mean_weighted_uncovered_per_case": 469.775,
+          "reservation_change_count": 132,
+          "reservation_change_units": 1531,
+          "unused_available_stock": 169,
+          "mean_unused_available_stock": 4.225,
+          "conservation_violations": 0
+        }
+      },
+      "vs_fcfs_preserve": {
+        "priority_weighted_uncovered": {
+          "wins": 21,
+          "ties": 19,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 1,
+          "ties": 36,
+          "losses": 3
+        }
+      },
+      "vs_fcfs_release": {
+        "priority_weighted_uncovered": {
+          "wins": 21,
+          "ties": 19,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 1,
+          "ties": 36,
+          "losses": 3
+        }
+      }
+    },
+    "excess_release_reallocation": {
+      "cases": 40,
+      "policies": {
+        "niyojan_v2": {
+          "cases": 40,
+          "total_confirmed_need": 2330,
+          "total_covered_units": 865,
+          "total_uncovered_demand": 1465,
+          "priority_weighted_uncovered_demand": 19932,
+          "coverage_rate": 0.371245,
+          "mean_site_coverage_rate": 0.509599,
+          "mean_uncovered_per_case": 36.625,
+          "mean_weighted_uncovered_per_case": 498.3,
+          "reservation_change_count": 111,
+          "reservation_change_units": 966,
+          "unused_available_stock": 42,
+          "mean_unused_available_stock": 1.05,
+          "conservation_violations": 0
+        },
+        "fcfs_preserve": {
+          "cases": 40,
+          "total_confirmed_need": 2330,
+          "total_covered_units": 415,
+          "total_uncovered_demand": 1915,
+          "priority_weighted_uncovered_demand": 28181,
+          "coverage_rate": 0.178112,
+          "mean_site_coverage_rate": 0.332099,
+          "mean_uncovered_per_case": 47.875,
+          "mean_weighted_uncovered_per_case": 704.525,
+          "reservation_change_count": 17,
+          "reservation_change_units": 82,
+          "unused_available_stock": 58,
+          "mean_unused_available_stock": 1.45,
+          "conservation_violations": 0
+        },
+        "fcfs_release": {
+          "cases": 40,
+          "total_confirmed_need": 2330,
+          "total_covered_units": 860,
+          "total_uncovered_demand": 1470,
+          "priority_weighted_uncovered_demand": 21208,
+          "coverage_rate": 0.369099,
+          "mean_site_coverage_rate": 0.503073,
+          "mean_uncovered_per_case": 36.75,
+          "mean_weighted_uncovered_per_case": 530.2,
+          "reservation_change_count": 108,
+          "reservation_change_units": 961,
+          "unused_available_stock": 47,
+          "mean_unused_available_stock": 1.175,
+          "conservation_violations": 0
+        }
+      },
+      "vs_fcfs_preserve": {
+        "priority_weighted_uncovered": {
+          "wins": 38,
+          "ties": 2,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 38,
+          "ties": 2,
+          "losses": 0
+        }
+      },
+      "vs_fcfs_release": {
+        "priority_weighted_uncovered": {
+          "wins": 9,
+          "ties": 31,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 3,
+          "ties": 35,
+          "losses": 2
+        }
+      }
+    },
+    "capacity_constrained": {
+      "cases": 40,
+      "policies": {
+        "niyojan_v2": {
+          "cases": 40,
+          "total_confirmed_need": 2281,
+          "total_covered_units": 1095,
+          "total_uncovered_demand": 1186,
+          "priority_weighted_uncovered_demand": 3924,
+          "coverage_rate": 0.480053,
+          "mean_site_coverage_rate": 0.522815,
+          "mean_uncovered_per_case": 29.65,
+          "mean_weighted_uncovered_per_case": 98.1,
+          "reservation_change_count": 156,
+          "reservation_change_units": 1095,
+          "unused_available_stock": 196,
+          "mean_unused_available_stock": 4.9,
+          "conservation_violations": 0
+        },
+        "fcfs_preserve": {
+          "cases": 40,
+          "total_confirmed_need": 2281,
+          "total_covered_units": 1080,
+          "total_uncovered_demand": 1201,
+          "priority_weighted_uncovered_demand": 4248,
+          "coverage_rate": 0.473477,
+          "mean_site_coverage_rate": 0.519368,
+          "mean_uncovered_per_case": 30.025,
+          "mean_weighted_uncovered_per_case": 106.2,
+          "reservation_change_count": 155,
+          "reservation_change_units": 1080,
+          "unused_available_stock": 211,
+          "mean_unused_available_stock": 5.275,
+          "conservation_violations": 0
+        },
+        "fcfs_release": {
+          "cases": 40,
+          "total_confirmed_need": 2281,
+          "total_covered_units": 1080,
+          "total_uncovered_demand": 1201,
+          "priority_weighted_uncovered_demand": 4248,
+          "coverage_rate": 0.473477,
+          "mean_site_coverage_rate": 0.519368,
+          "mean_uncovered_per_case": 30.025,
+          "mean_weighted_uncovered_per_case": 106.2,
+          "reservation_change_count": 155,
+          "reservation_change_units": 1080,
+          "unused_available_stock": 211,
+          "mean_unused_available_stock": 5.275,
+          "conservation_violations": 0
+        }
+      },
+      "vs_fcfs_preserve": {
+        "priority_weighted_uncovered": {
+          "wins": 14,
+          "ties": 26,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 4,
+          "ties": 36,
+          "losses": 0
+        }
+      },
+      "vs_fcfs_release": {
+        "priority_weighted_uncovered": {
+          "wins": 14,
+          "ties": 26,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 4,
+          "ties": 36,
+          "losses": 0
+        }
+      }
+    },
+    "in_transit_mixed": {
+      "cases": 40,
+      "policies": {
+        "niyojan_v2": {
+          "cases": 40,
+          "total_confirmed_need": 2303,
+          "total_covered_units": 954,
+          "total_uncovered_demand": 1349,
+          "priority_weighted_uncovered_demand": 12263,
+          "coverage_rate": 0.414242,
+          "mean_site_coverage_rate": 0.520108,
+          "mean_uncovered_per_case": 33.725,
+          "mean_weighted_uncovered_per_case": 306.575,
+          "reservation_change_count": 71,
+          "reservation_change_units": 494,
+          "unused_available_stock": 20,
+          "mean_unused_available_stock": 0.5,
+          "conservation_violations": 0
+        },
+        "fcfs_preserve": {
+          "cases": 40,
+          "total_confirmed_need": 2303,
+          "total_covered_units": 956,
+          "total_uncovered_demand": 1347,
+          "priority_weighted_uncovered_demand": 14287,
+          "coverage_rate": 0.415111,
+          "mean_site_coverage_rate": 0.529237,
+          "mean_uncovered_per_case": 33.675,
+          "mean_weighted_uncovered_per_case": 357.175,
+          "reservation_change_count": 71,
+          "reservation_change_units": 496,
+          "unused_available_stock": 18,
+          "mean_unused_available_stock": 0.45,
+          "conservation_violations": 0
+        },
+        "fcfs_release": {
+          "cases": 40,
+          "total_confirmed_need": 2303,
+          "total_covered_units": 956,
+          "total_uncovered_demand": 1347,
+          "priority_weighted_uncovered_demand": 14287,
+          "coverage_rate": 0.415111,
+          "mean_site_coverage_rate": 0.529237,
+          "mean_uncovered_per_case": 33.675,
+          "mean_weighted_uncovered_per_case": 357.175,
+          "reservation_change_count": 71,
+          "reservation_change_units": 496,
+          "unused_available_stock": 18,
+          "mean_unused_available_stock": 0.45,
+          "conservation_violations": 0
+        }
+      },
+      "vs_fcfs_preserve": {
+        "priority_weighted_uncovered": {
+          "wins": 18,
+          "ties": 22,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 0,
+          "ties": 38,
+          "losses": 2
+        }
+      },
+      "vs_fcfs_release": {
+        "priority_weighted_uncovered": {
+          "wins": 18,
+          "ties": 22,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 0,
+          "ties": 38,
+          "losses": 2
+        }
+      }
+    },
+    "baseline_tie_or_advantage": {
+      "cases": 40,
+      "policies": {
+        "niyojan_v2": {
+          "cases": 40,
+          "total_confirmed_need": 810,
+          "total_covered_units": 385,
+          "total_uncovered_demand": 425,
+          "priority_weighted_uncovered_demand": 694,
+          "coverage_rate": 0.475309,
+          "mean_site_coverage_rate": 0.391667,
+          "mean_uncovered_per_case": 10.625,
+          "mean_weighted_uncovered_per_case": 17.35,
+          "reservation_change_count": 52,
+          "reservation_change_units": 385,
+          "unused_available_stock": 27,
+          "mean_unused_available_stock": 0.675,
+          "conservation_violations": 0
+        },
+        "fcfs_preserve": {
+          "cases": 40,
+          "total_confirmed_need": 810,
+          "total_covered_units": 405,
+          "total_uncovered_demand": 405,
+          "priority_weighted_uncovered_demand": 769,
+          "coverage_rate": 0.5,
+          "mean_site_coverage_rate": 0.558333,
+          "mean_uncovered_per_case": 10.125,
+          "mean_weighted_uncovered_per_case": 19.225,
+          "reservation_change_count": 72,
+          "reservation_change_units": 405,
+          "unused_available_stock": 7,
+          "mean_unused_available_stock": 0.175,
+          "conservation_violations": 0
+        },
+        "fcfs_release": {
+          "cases": 40,
+          "total_confirmed_need": 810,
+          "total_covered_units": 405,
+          "total_uncovered_demand": 405,
+          "priority_weighted_uncovered_demand": 769,
+          "coverage_rate": 0.5,
+          "mean_site_coverage_rate": 0.558333,
+          "mean_uncovered_per_case": 10.125,
+          "mean_weighted_uncovered_per_case": 19.225,
+          "reservation_change_count": 72,
+          "reservation_change_units": 405,
+          "unused_available_stock": 7,
+          "mean_unused_available_stock": 0.175,
+          "conservation_violations": 0
+        }
+      },
+      "vs_fcfs_preserve": {
+        "priority_weighted_uncovered": {
+          "wins": 20,
+          "ties": 20,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 0,
+          "ties": 20,
+          "losses": 20
+        }
+      },
+      "vs_fcfs_release": {
+        "priority_weighted_uncovered": {
+          "wins": 20,
+          "ties": 20,
+          "losses": 0
+        },
+        "total_uncovered": {
+          "wins": 0,
+          "ties": 20,
+          "losses": 20
+        }
+      }
+    }
+  },
+  "notable_examples": [
+    {
+      "label": "largest_niyojan_weighted_gain",
+      "case_id": "case-146",
+      "category": "scarcity_priority",
+      "description": "Scarce stock (65/106) across 6 sites with mixed priorities.",
+      "policies": {
+        "niyojan_v2": {
+          "total_need": 106,
+          "covered_units": 65,
+          "total_uncovered": 41,
+          "priority_weighted_uncovered": 351,
+          "mean_site_coverage": 0.5784313725490197,
+          "reservation_change_count": 4,
+          "reservation_change_units": 65,
+          "unused_available_stock": 0,
+          "conservation_violation": 0
+        },
+        "fcfs_preserve": {
+          "total_need": 106,
+          "covered_units": 65,
+          "total_uncovered": 41,
+          "priority_weighted_uncovered": 1700,
+          "mean_site_coverage": 0.611111111111111,
+          "reservation_change_count": 4,
+          "reservation_change_units": 65,
+          "unused_available_stock": 0,
+          "conservation_violation": 0
+        },
+        "fcfs_release": {
+          "total_need": 106,
+          "covered_units": 65,
+          "total_uncovered": 41,
+          "priority_weighted_uncovered": 1700,
+          "mean_site_coverage": 0.611111111111111,
+          "reservation_change_count": 4,
+          "reservation_change_units": 65,
+          "unused_available_stock": 0,
+          "conservation_violation": 0
+        }
+      }
+    },
+    {
+      "label": "observed_tie_with_baselines",
+      "case_id": "case-001",
+      "category": "scarcity_priority",
+      "description": "Scarce stock (24/52) across 3 sites with mixed priorities.",
+      "policies": {
+        "niyojan_v2": {
+          "total_need": 52,
+          "covered_units": 4,
+          "total_uncovered": 48,
+          "priority_weighted_uncovered": 717,
+          "mean_site_coverage": 0.08333333333333333,
+          "reservation_change_count": 1,
+          "reservation_change_units": 4,
+          "unused_available_stock": 20,
+          "conservation_violation": 0
+        },
+        "fcfs_preserve": {
+          "total_need": 52,
+          "covered_units": 4,
+          "total_uncovered": 48,
+          "priority_weighted_uncovered": 717,
+          "mean_site_coverage": 0.08333333333333333,
+          "reservation_change_count": 1,
+          "reservation_change_units": 4,
+          "unused_available_stock": 20,
+          "conservation_violation": 0
+        },
+        "fcfs_release": {
+          "total_need": 52,
+          "covered_units": 4,
+          "total_uncovered": 48,
+          "priority_weighted_uncovered": 717,
+          "mean_site_coverage": 0.08333333333333333,
+          "reservation_change_count": 1,
+          "reservation_change_units": 4,
+          "unused_available_stock": 20,
+          "conservation_violation": 0
+        }
+      }
+    },
+    {
+      "label": "observed_baseline_favored_total_uncovered",
+      "case_id": "case-010",
+      "category": "baseline_tie_or_advantage",
+      "description": "Minimum-fill trade-off where Niyojan wins weighted uncovered and FCFS wins raw uncovered.",
+      "policies": {
+        "niyojan_v2": {
+          "total_need": 11,
+          "covered_units": 5,
+          "total_uncovered": 6,
+          "priority_weighted_uncovered": 12,
+          "mean_site_coverage": 0.3333333333333333,
+          "reservation_change_count": 1,
+          "reservation_change_units": 5,
+          "unused_available_stock": 1,
+          "conservation_violation": 0
+        },
+        "fcfs_preserve": {
+          "total_need": 11,
+          "covered_units": 6,
+          "total_uncovered": 5,
+          "priority_weighted_uncovered": 15,
+          "mean_site_coverage": 0.6666666666666666,
+          "reservation_change_count": 2,
+          "reservation_change_units": 6,
+          "unused_available_stock": 0,
+          "conservation_violation": 0
+        },
+        "fcfs_release": {
+          "total_need": 11,
+          "covered_units": 6,
+          "total_uncovered": 5,
+          "priority_weighted_uncovered": 15,
+          "mean_site_coverage": 0.6666666666666666,
+          "reservation_change_count": 2,
+          "reservation_change_units": 6,
+          "unused_available_stock": 0,
+          "conservation_violation": 0
+        }
+      }
+    }
+  ]
+}

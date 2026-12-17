@@ -1,0 +1,626 @@
+"""Real DynamoDBRepository integration tests against DynamoDB Local."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import os
+import threading
+import uuid
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError, ReadTimeoutError
+import pytest
+
+from domain.invariants import EventRecord, ProposalState, validate_invariants
+from handler import create_handler
+from repository import DynamoDBRepository, IdempotencyRecord, TransactionConflictError
+from tests.integration.helpers import create_demo_round, invoke_http, sha256_hex
+
+DYNAMODB_LOCAL_ENDPOINT = os.environ.get("DYNAMODB_LOCAL_ENDPOINT", "http://127.0.0.1:8000")
+FIXED_NOW = datetime(2026, 12, 16, 18, 0, 0, tzinfo=timezone.utc)
+
+
+def _make_ddb_client():
+    return boto3.client(
+        "dynamodb",
+        endpoint_url=DYNAMODB_LOCAL_ENDPOINT,
+        region_name="ap-south-1",
+        aws_access_key_id="test",
+        aws_secret_access_key="test",
+        config=Config(connect_timeout=2, read_timeout=5, retries={"max_attempts": 0}),
+    )
+
+
+@pytest.fixture(scope="module")
+def ddb_table():
+    require_db = os.environ.get("NIYOJAN_REQUIRE_DB", "").lower() in ("1", "true", "yes")
+    client = _make_ddb_client()
+    try:
+        client.list_tables()
+    except (BotoCoreError, ClientError) as exc:
+        msg = f"DynamoDB Local not reachable at {DYNAMODB_LOCAL_ENDPOINT}: {exc}"
+        if require_db:
+            pytest.fail(msg)
+        pytest.skip(msg)
+
+    table_name = f"niyojan-test-{uuid.uuid4().hex[:8]}"
+    client.create_table(
+        TableName=table_name,
+        BillingMode="PAY_PER_REQUEST",
+        AttributeDefinitions=[
+            {"AttributeName": "PK", "AttributeType": "S"},
+            {"AttributeName": "SK", "AttributeType": "S"},
+        ],
+        KeySchema=[
+            {"AttributeName": "PK", "KeyType": "HASH"},
+            {"AttributeName": "SK", "KeyType": "RANGE"},
+        ],
+    )
+    client.update_time_to_live(
+        TableName=table_name,
+        TimeToLiveSpecification={"Enabled": True, "AttributeName": "ttlEpoch"},
+    )
+    try:
+        yield table_name, client
+    finally:
+        try:
+            client.delete_table(TableName=table_name)
+        except Exception:
+            pass
+
+
+def _make_repo_and_handler(ddb_table):
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    handler = create_handler(repo=repo, now_fn=lambda: FIXED_NOW)
+    return repo, handler
+
+
+def _stock_dict(state) -> dict[str, int]:
+    return validate_invariants(state)
+
+
+@pytest.mark.integration
+def test_dynamodb_local_50_claim_race(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler)
+
+    status, snap = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["v1"])
+    assert status == 200
+    load_id = snap["loads"][0]["loadId"]
+
+    barrier = threading.Barrier(50)
+
+    def attempt_claim(idx: int) -> tuple[int, dict | None]:
+        actor_token = tokens["v1"] if idx % 2 == 0 else tokens["v2"]
+        barrier.wait()
+        return invoke_http(
+            handler,
+            "POST",
+            f"/rounds/{round_id}/loads/{load_id}/claim",
+            {"revision": 1},
+            token=actor_token,
+            idem_key=str(uuid.uuid4()),
+        )
+
+    with ThreadPoolExecutor(max_workers=50) as pool:
+        results = list(pool.map(attempt_claim, range(50)))
+
+    successes = [r for r in results if r[0] == 200]
+    conflicts = [r for r in results if r[0] == 409]
+    busies = [r for r in results if r[0] == 503]
+    others = [r for r in results if r[0] not in (200, 409, 503)]
+
+    assert len(others) == 0, f"Unexpected status codes: {others}"
+    assert len(successes) == 1, f"Expected 1 winner, got {len(successes)} (busies={len(busies)})"
+    assert len(conflicts) == 49, f"Expected 49 logical conflicts, got {len(conflicts)} (busies={len(busies)})"
+    assert all(r[1]["code"] == "ALREADY_CLAIMED" for r in conflicts)
+
+    events, _ = repo.list_events(round_id, None, limit=100)
+    claim_events = [e for e in events if e.kind == "CLAIM"]
+    assert len(claim_events) == 1
+
+    state = repo.get_state(round_id)
+    assert state is not None
+    assert _stock_dict(state) == {
+        "received": 30,
+        "available": 10,
+        "reserved": 20,
+        "inTransit": 0,
+        "delivered": 0,
+    }
+
+
+@pytest.mark.integration
+def test_dynamodb_local_approval_conflicts(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler)
+
+    s, _ = invoke_http(
+        handler,
+        "PUT",
+        f"/rounds/{round_id}/needs/A",
+        {"version": 1, "need": 8},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s == 200
+
+    s1, p1 = invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals",
+        {"version": 2},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    s2, p2 = invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals",
+        {"version": 2},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s1 == 200 and s2 == 200
+
+    barrier = threading.Barrier(2)
+
+    def approve(prop_id: str) -> tuple[str, int, dict | None]:
+        barrier.wait()
+        code, body = invoke_http(
+            handler,
+            "POST",
+            f"/rounds/{round_id}/proposals/{prop_id}/approve",
+            {"version": 2},
+            token=tokens["coordinator"],
+            idem_key=str(uuid.uuid4()),
+        )
+        return prop_id, code, body
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(approve, [p1["proposalId"], p2["proposalId"]]))
+
+    winners = [r for r in results if r[1] == 200]
+    losers = [r for r in results if r[1] == 409]
+    assert len(winners) == 1, f"Expected 1 approval winner, got {results}"
+    assert len(losers) == 1, f"Expected 1 approval conflict, got {results}"
+    assert losers[0][2]["code"] in ("STALE_PROPOSAL", "CONFLICT")
+
+    winner_id = winners[0][0]
+    loser_id = losers[0][0]
+
+    # Fresh-key re-approval of winner -> ALREADY_APPROVED
+    s_dup, b_dup = invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals/{winner_id}/approve",
+        {"version": 3},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_dup == 409
+    assert b_dup["code"] == "ALREADY_APPROVED"
+
+    # Fresh-key approval of loser -> STALE_PROPOSAL
+    s_stale, b_stale = invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals/{loser_id}/approve",
+        {"version": 3},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_stale == 409
+    assert b_stale["code"] == "STALE_PROPOSAL"
+
+    events, _ = repo.list_events(round_id, None, limit=100)
+    assert len([e for e in events if e.kind == "APPROVE"]) == 1
+
+    state = repo.get_state(round_id)
+    assert state is not None
+    assert _stock_dict(state) == {
+        "received": 30,
+        "available": 7,
+        "reserved": 23,
+        "inTransit": 0,
+        "delivered": 0,
+    }
+
+
+@pytest.mark.integration
+def test_dynamodb_local_response_loss_replay_and_golden_trip(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler)
+
+    # Edit A to 8, preview, approve
+    assert invoke_http(
+        handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 1, "need": 8},
+        token=tokens["coordinator"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    s_p, p = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/proposals", {"version": 2},
+        token=tokens["coordinator"], idem_key=str(uuid.uuid4()),
+    )
+    assert s_p == 200
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/proposals/{p['proposalId']}/approve", {"version": 2},
+        token=tokens["coordinator"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    # Claim and pickup A by v1
+    _, snap = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["v1"])
+    load_a_id = next(ld["loadId"] for ld in snap["loads"] if ld["site"] == "A")
+
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/claim", {"revision": 3},
+        token=tokens["v1"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/pickup", {"revision": 4},
+        token=tokens["v1"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    # Edit A to 5 while in transit -> revision 6
+    assert invoke_http(
+        handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 5, "need": 5},
+        token=tokens["coordinator"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    # Deliver 5 with dropped response -> replay identical key
+    deliver_key = str(uuid.uuid4())
+    s_d1, b_d1 = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/deliver", {"revision": 6},
+        token=tokens["v1"], idem_key=deliver_key,
+    )
+    s_d2, b_d2 = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/deliver", {"revision": 6},
+        token=tokens["v1"], idem_key=deliver_key,
+    )
+    assert s_d1 == 200 and s_d2 == 200
+    assert b_d1 == b_d2
+
+    # Same key with different body -> KEY_REUSED
+    s_reuse, b_reuse = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/deliver", {"revision": 999},
+        token=tokens["v1"], idem_key=deliver_key,
+    )
+    assert s_reuse == 409
+    assert b_reuse["code"] == "KEY_REUSED"
+
+    # Return 3 with dropped response -> replay identical key
+    return_key = str(uuid.uuid4())
+    s_r1, b_r1 = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/return", {"revision": 7},
+        token=tokens["v1"], idem_key=return_key,
+    )
+    s_r2, b_r2 = invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/return", {"revision": 7},
+        token=tokens["v1"], idem_key=return_key,
+    )
+    assert s_r1 == 200 and s_r2 == 200
+    assert b_r1 == b_r2
+
+    events, _ = repo.list_events(round_id, None, limit=100)
+    assert len([e for e in events if e.kind == "DELIVER"]) == 1
+    assert len([e for e in events if e.kind == "RETURN"]) == 1
+
+    state = repo.get_state(round_id)
+    assert state is not None
+    assert _stock_dict(state) == {
+        "received": 30,
+        "available": 10,
+        "reserved": 15,
+        "inTransit": 0,
+        "delivered": 5,
+    }
+
+
+@pytest.mark.integration
+def test_dynamodb_local_no_partial_transactions(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, _ = create_demo_round(handler)
+
+    state = repo.get_state(round_id)
+    assert state is not None
+    assert state.version == 1
+
+    now_epoch = int(FIXED_NOW.timestamp())
+    stale_version = 999
+
+    # 1. Failed save_proposal must not write PLAN or REQ
+    bad_plan_id = f"plan-{uuid.uuid4()}"
+    bad_req_key = f"req-{uuid.uuid4()}"
+    bad_proposal = ProposalState(
+        proposal_id=bad_plan_id,
+        round_id=round_id,
+        base_version=1,
+        available_after=10,
+        changes=[],
+        status="PENDING",
+        expires_at=state.expires_at,
+        ttl_epoch=state.ttl_epoch,
+    )
+    bad_req = IdempotencyRecord(
+        round_id=round_id,
+        actor="coordinator",
+        key=bad_req_key,
+        fingerprint="fp",
+        status_code=200,
+        body={"ok": True},
+        ttl_epoch=state.ttl_epoch,
+    )
+    with pytest.raises(TransactionConflictError):
+        repo.save_proposal(round_id, stale_version, now_epoch, bad_proposal, bad_req)
+
+    assert repo.get_proposal(round_id, bad_plan_id) is None
+    assert repo.get_idempotency(round_id, "coordinator", bad_req_key) is None
+
+    # 2. Failed commit_transition must not write STATE, EVT, or REQ
+    bad_state = deepcopy(state)
+    bad_state.version = 2
+    bad_evt = EventRecord(
+        event_id=f"evt-{uuid.uuid4()}",
+        version=2,
+        at="2026-12-16T18:00:00.000Z",
+        actor="coordinator",
+        kind="EDIT",
+        subject="A",
+        details="stale test",
+        stock={"received": 30, "available": 10, "reserved": 20, "inTransit": 0, "delivered": 0},
+    )
+    bad_req_2 = IdempotencyRecord(
+        round_id=round_id,
+        actor="coordinator",
+        key=f"req-{uuid.uuid4()}",
+        fingerprint="fp2",
+        status_code=200,
+        body={"ok": True},
+        ttl_epoch=state.ttl_epoch,
+    )
+    with pytest.raises(TransactionConflictError):
+        repo.commit_transition(stale_version, now_epoch, bad_state, bad_evt, req_record=bad_req_2)
+
+    current_state = repo.get_state(round_id)
+    assert current_state is not None and current_state.version == 1
+    events, _ = repo.list_events(round_id, None, limit=100)
+    assert len(events) == 1
+    assert repo.get_idempotency(round_id, "coordinator", bad_req_2.key) is None
+
+
+@pytest.mark.integration
+def test_dynamodb_local_v2_policy_capacity_subsequent_trip(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id = str(uuid.uuid4())
+    tokens = {
+        "coordinator": f"coord-{uuid.uuid4()}",
+        "v1": f"v1-{uuid.uuid4()}",
+        "v2": f"v2-{uuid.uuid4()}",
+    }
+    s_create, created = invoke_http(
+        handler,
+        "POST",
+        "/rounds",
+        {
+            "roundId": round_id,
+            "tokenHashes": {k: sha256_hex(v) for k, v in tokens.items()},
+            "initial": {
+                "mode": "custom",
+                "received": 6,
+                "policy": {"capacity": 4, "weights": {"1": 10, "2": 20, "3": 5}},
+                "sites": [
+                    {"site": "A", "need": 6, "minimum": 1, "priority": 1},
+                    {"site": "B", "need": 6, "minimum": 1, "priority": 2},
+                ],
+            },
+        },
+    )
+    assert s_create == 201
+    s_snap0, snap0 = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+    assert s_snap0 == 200
+    assert snap0["policy"] == {"capacity": 4, "weights": {"1": 10, "2": 20, "3": 5}}
+
+    # Preview & approve: B (weight 20) gets 4 (CAPACITY), A (weight 10) gets 2 (LOW_STOCK)
+    s_p1, p1 = invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals",
+        {"version": 1},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_p1 == 200
+    changes_by_site = {c["site"]: c for c in p1["changes"]}
+    assert changes_by_site["B"]["after"] == 4
+    assert "CAPACITY" in changes_by_site["B"]["blockers"]
+    assert changes_by_site["A"]["after"] == 2
+    assert "LOW_STOCK" in changes_by_site["A"]["blockers"]
+
+    assert invoke_http(
+        handler,
+        "POST",
+        f"/rounds/{round_id}/proposals/{p1['proposalId']}/approve",
+        {"version": 1},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    # Complete trip for B (4 units)
+    _, snap = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["v1"])
+    load_b = next(ld for ld in snap["loads"] if ld["site"] == "B")
+    load_b_id = load_b["loadId"]
+    rev = load_b["revision"]
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_b_id}/claim", {"revision": rev},
+        token=tokens["v1"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_b_id}/pickup", {"revision": rev + 1},
+        token=tokens["v1"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    assert invoke_http(
+        handler, "POST", f"/rounds/{round_id}/loads/{load_b_id}/deliver", {"revision": rev + 2},
+        token=tokens["v1"], idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    # Subsequent trip check: B has 4 delivered, 2 remaining, 0 available
+    state = repo.get_state(round_id)
+    assert state is not None
+    assert state.policy.capacity == 4
+    assert state.policy.weights == {"1": 10, "2": 20, "3": 5}
+    assert _stock_dict(state) == {
+        "received": 6,
+        "available": 0,
+        "reserved": 2,
+        "inTransit": 0,
+        "delivered": 4,
+    }
+
+
+@pytest.mark.integration
+def test_dynamodb_local_expiry_boundary(ddb_table) -> None:
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    t_frac = datetime(2026, 12, 16, 18, 0, 0, 400000, tzinfo=timezone.utc)
+    clock = {"now": t_frac}
+    handler = create_handler(repo=repo, now_fn=lambda: clock["now"])
+    round_id, tokens = create_demo_round(handler)
+
+    state = repo.get_state(round_id)
+    assert state is not None
+    # Ceiling whole second: 18:00:00.400 -> 18:00:01 + TTL_HOURS (8h)
+    expected_ttl_epoch = int((datetime(2026, 12, 16, 18, 0, 1, tzinfo=timezone.utc) + timedelta(hours=8)).timestamp())
+    assert state.ttl_epoch == expected_ttl_epoch
+
+    # 1 second before expiry: edit succeeds
+    clock["now"] = datetime.fromtimestamp(expected_ttl_epoch - 1, tz=timezone.utc)
+    s_ok, _ = invoke_http(
+        handler,
+        "PUT",
+        f"/rounds/{round_id}/needs/A",
+        {"version": 1, "need": 8},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_ok == 200
+
+    # At exact expiry boundary: mutation is rejected with 410
+    clock["now"] = datetime.fromtimestamp(expected_ttl_epoch, tz=timezone.utc)
+    s_exp, b_exp = invoke_http(
+        handler,
+        "PUT",
+        f"/rounds/{round_id}/needs/A",
+        {"version": 2, "need": 7},
+        token=tokens["coordinator"],
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_exp == 410
+    assert b_exp["code"] in ("EXPIRED", "ROUND_EXPIRED")
+
+
+@pytest.mark.integration
+def test_dynamodb_local_boto3_timeout_config_and_replay(ddb_table, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert DynamoDBRepository.DEFAULT_BOTO_CONFIG.connect_timeout == 1.5
+    assert DynamoDBRepository.DEFAULT_BOTO_CONFIG.read_timeout == 2.0
+    assert DynamoDBRepository.DEFAULT_BOTO_CONFIG.retries == {"max_attempts": 1, "mode": "standard"}
+
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler)
+
+    real_transact = repo._client.transact_write_items
+    calls = {"n": 0}
+
+    def flaky_transact(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ReadTimeoutError(endpoint_url=DYNAMODB_LOCAL_ENDPOINT)
+        return real_transact(*args, **kwargs)
+
+    monkeypatch.setattr(repo._client, "transact_write_items", flaky_transact)
+
+    idem_key = str(uuid.uuid4())
+    s_err, b_err = invoke_http(
+        handler,
+        "PUT",
+        f"/rounds/{round_id}/needs/A",
+        {"version": 1, "need": 8},
+        token=tokens["coordinator"],
+        idem_key=idem_key,
+    )
+    assert s_err == 500
+    assert b_err["code"] == "INTERNAL"
+
+    # Same-key retry succeeds cleanly once connectivity recovers
+    s_retry, b_retry = invoke_http(
+        handler,
+        "PUT",
+        f"/rounds/{round_id}/needs/A",
+        {"version": 1, "need": 8},
+        token=tokens["coordinator"],
+        idem_key=idem_key,
+    )
+    assert s_retry == 200
+    assert b_retry["version"] == 2
+
+
+@pytest.mark.integration
+def test_dynamodb_local_ledger_before_version_pagination_and_round_replay(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+
+    # 1. POST /rounds replay and 409 ROUND_EXISTS
+    round_id = str(uuid.uuid4())
+    c_tok, v1_tok, v2_tok = "c-ddb-rep", "v1-ddb-rep", "v2-ddb-rep"
+    payload = {
+        "roundId": round_id,
+        "tokenHashes": {
+            "coordinator": sha256_hex(c_tok),
+            "v1": sha256_hex(v1_tok),
+            "v2": sha256_hex(v2_tok),
+        },
+        "initial": {
+            "mode": "custom",
+            "received": 30,
+            "sites": [{"site": "A", "need": 10, "minimum": 1, "priority": 1}],
+        },
+    }
+    s1, b1 = invoke_http(handler, "POST", "/rounds", payload)
+    assert s1 == 201
+    s2, b2 = invoke_http(handler, "POST", "/rounds", payload)
+    assert s2 == 201 and b2 == b1
+
+    diff_payload = {**payload, "initial": {**payload["initial"], "received": 99}}
+    s_conflict, b_conflict = invoke_http(handler, "POST", "/rounds", diff_payload)
+    assert s_conflict == 409 and b_conflict["code"] == "ROUND_EXISTS"
+
+    # 2. Generate >25 events (1 CREATE + 27 EDITs = 28 events) and paginate via beforeVersion
+    for i in range(1, 28):
+        s_edit, _ = invoke_http(
+            handler,
+            "PUT",
+            f"/rounds/{round_id}/needs/A",
+            {"version": i, "need": 10 + i},
+            token=c_tok,
+            idem_key=str(uuid.uuid4()),
+        )
+        assert s_edit == 200
+
+    s_p1, p1 = invoke_http(handler, "GET", f"/rounds/{round_id}/ledger", token=c_tok)
+    assert s_p1 == 200
+    assert len(p1["events"]) == 25
+    assert p1["nextBeforeVersion"] is not None
+
+    s_p2, p2 = invoke_http(
+        handler,
+        "GET",
+        f"/rounds/{round_id}/ledger",
+        token=c_tok,
+        query={"beforeVersion": str(p1["nextBeforeVersion"])},
+    )
+    assert s_p2 == 200
+    assert len(p2["events"]) == 3
+    assert p2.get("nextBeforeVersion") is None
+
+    all_versions = [e["version"] for e in p1["events"]] + [e["version"] for e in p2["events"]]
+    assert all_versions == list(range(28, 0, -1))

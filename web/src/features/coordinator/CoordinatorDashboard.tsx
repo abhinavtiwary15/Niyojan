@@ -53,7 +53,7 @@ export function CoordinatorDashboard({
   onSwitchResource,
   onSessionReplaced,
 }: CoordinatorDashboardProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const queryClient = useQueryClient();
 
   const snapMeta = snapshot as Snapshot & { resourceType?: ResourceKind; packSize?: number };
@@ -618,7 +618,7 @@ export function CoordinatorDashboard({
             <span className="v1-badge-role">{t('role.coordinator')}</span>
             <span className="v1-header-meta tabular-nums">
               v{snapshot.version} ·{' '}
-              {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs) : '—'}
+              {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
             </span>
             <LanguageSwitch />
             <button

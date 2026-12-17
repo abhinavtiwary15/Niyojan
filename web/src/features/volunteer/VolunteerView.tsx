@@ -15,7 +15,7 @@ interface VolunteerViewProps {
 }
 
 export function VolunteerView({ session, snapshot, syncStatus }: VolunteerViewProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const syncBlockMsg = getSyncBlockMessage(syncStatus, t);
@@ -73,7 +73,7 @@ export function VolunteerView({ session, snapshot, syncStatus }: VolunteerViewPr
             </span>
             <span className="v1-header-meta tabular-nums">
               v{snapshot.version} ·{' '}
-              {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs) : '—'}
+              {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
             </span>
             <LanguageSwitch />
           </div>

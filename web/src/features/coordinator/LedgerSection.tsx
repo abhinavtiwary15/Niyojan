@@ -30,7 +30,7 @@ type ExportUiState =
   | { status: 'error'; message: string };
 
 export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSectionProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const queryClient = useQueryClient();
   const ledgerQuery = useLedgerQuery(session, true);
   const events = ledgerQuery.data?.pages.flatMap((page) => page.events) ?? [];
@@ -283,7 +283,7 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
                     <span>
                       <strong>v{evt.version}</strong> · {evt.kind} · {evt.actor}
                     </span>
-                    <span className="tabular-nums">{formatIstDateTime(evt.at)}</span>
+                    <span className="tabular-nums">{formatIstDateTime(evt.at, locale)}</span>
                   </div>
                   {movements && movements.length > 0 ? (
                     <table className="v1-ledger-table">

@@ -1,37 +1,78 @@
 import type { LoadStatus, Policy, ProposalBlocker, ProposalChange, SiteState } from '../api/types';
-import type { Locale } from '../i18n/locale';
 import type { MessageKey } from '../i18n/messages';
+import { getLocaleMeta, type Locale } from '../i18n/registry';
 
 type TranslateFn = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-const istFormatter = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  day: '2-digit',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
+const istDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const istTimeOnlyFormatters = new Map<string, Intl.DateTimeFormat>();
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const pluralRulesMap = new Map<string, Intl.PluralRules>();
 
-const istTimeOnlyFormatter = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-export function formatIstDateTime(isoUtc: string): string {
-  const date = new Date(isoUtc);
-  if (Number.isNaN(date.getTime())) return isoUtc;
-  return `${istFormatter.format(date)} IST`;
+function getIstDateTimeFormatter(intlLocale: string): Intl.DateTimeFormat {
+  let fmt = istDateTimeFormatters.get(intlLocale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(intlLocale, {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    istDateTimeFormatters.set(intlLocale, fmt);
+  }
+  return fmt;
 }
 
-export function formatIstTime(epochMs: number): string {
+function getIstTimeOnlyFormatter(intlLocale: string): Intl.DateTimeFormat {
+  let fmt = istTimeOnlyFormatters.get(intlLocale);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(intlLocale, {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    istTimeOnlyFormatters.set(intlLocale, fmt);
+  }
+  return fmt;
+}
+
+export function formatLocaleNumber(value: number, locale: Locale = 'en'): string {
+  const intlLocale = getLocaleMeta(locale).intlLocale;
+  let fmt = numberFormatters.get(intlLocale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(intlLocale);
+    numberFormatters.set(intlLocale, fmt);
+  }
+  return fmt.format(value);
+}
+
+export function selectPluralCategory(count: number, locale: Locale = 'en'): Intl.LDMLPluralRule {
+  const intlLocale = getLocaleMeta(locale).intlLocale;
+  let rules = pluralRulesMap.get(intlLocale);
+  if (!rules) {
+    rules = new Intl.PluralRules(intlLocale);
+    pluralRulesMap.set(intlLocale, rules);
+  }
+  return rules.select(count);
+}
+
+export function formatIstDateTime(isoUtc: string, locale: Locale = 'en'): string {
+  const date = new Date(isoUtc);
+  if (Number.isNaN(date.getTime())) return isoUtc;
+  const intlLocale = getLocaleMeta(locale).intlLocale;
+  return `${getIstDateTimeFormatter(intlLocale).format(date)} IST`;
+}
+
+export function formatIstTime(epochMs: number, locale: Locale = 'en'): string {
   const date = new Date(epochMs);
   if (Number.isNaN(date.getTime())) return '—';
-  return `${istTimeOnlyFormatter.format(date)} IST`;
+  const intlLocale = getLocaleMeta(locale).intlLocale;
+  return `${getIstTimeOnlyFormatter(intlLocale).format(date)} IST`;
 }
 
 const LOAD_STATUS_KEYS: Record<LoadStatus, MessageKey> = {

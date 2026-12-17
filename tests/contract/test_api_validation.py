@@ -455,3 +455,76 @@ def test_design_v3_kits_fixture_and_resource_type_contract(spec: dict) -> None:
     change_b = next(c for c in prop["changes"] if c["site"] == "B")
     assert change_b["after"] == 15 and change_b["remaining"] == 1
     assert change_b["blockers"] == ["PACK_SIZE_PREVENTS_ALLOCATION"]
+
+
+@pytest.mark.contract
+def test_acknowledge_load_contract_and_errors(spec: dict) -> None:
+    now = datetime(2026, 12, 16, 18, 0, 0, tzinfo=timezone.utc)
+    repo = InMemoryRepository()
+    handler = create_handler(repo=repo, now_fn=lambda: now)
+
+    round_id = str(uuid.uuid4())
+    c_tok, v1_tok, v2_tok = "c-ack", "v1-ack", "v2-ack"
+    assert (
+        _invoke(
+            handler,
+            "POST",
+            "/rounds",
+            {
+                "roundId": round_id,
+                "tokenHashes": {
+                    "coordinator": _sha256_hex(c_tok),
+                    "v1": _sha256_hex(v1_tok),
+                    "v2": _sha256_hex(v2_tok),
+                },
+                "initial": {"mode": "design_v1"},
+            },
+        )[0]
+        == 201
+    )
+
+    _, snap, _ = _invoke(handler, "GET", f"/rounds/{round_id}", token=v1_tok)
+    load_a_id = snap["loads"][0]["loadId"]
+
+    # Claim & pickup (no revised instruction yet -> 409 INVALID_STATE on acknowledge)
+    assert _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/claim", {"revision": 1}, token=v1_tok, idem_key=str(uuid.uuid4()))[0] == 200
+    assert _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/pickup", {"revision": 2}, token=v1_tok, idem_key=str(uuid.uuid4()))[0] == 200
+    s_inv, err_inv, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 3}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_inv == 409 and err_inv["code"] == "INVALID_STATE"
+    _validate_response(spec, "Error", err_inv)
+
+    # Coordinator edits A need -> 12 (load rev 4, instructionRevision 4)
+    assert _invoke(handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 3, "need": 12}, token=c_tok, idem_key=str(uuid.uuid4()))[0] == 200
+
+    # Coordinator or wrong volunteer cannot acknowledge -> 403 FORBIDDEN
+    for bad_tok in (c_tok, v2_tok):
+        s_403, err_403, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=bad_tok, idem_key=str(uuid.uuid4()))
+        assert s_403 == 403 and err_403["code"] == "FORBIDDEN"
+        _validate_response(spec, "Error", err_403)
+
+    # Stale revision -> 409 STALE_INSTRUCTION
+    s_stale, err_stale, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 3}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_stale == 409 and err_stale["code"] == "STALE_INSTRUCTION"
+    _validate_response(spec, "Error", err_stale)
+
+    # Valid acknowledge -> 200 ReceiptResponse, Snapshot & Ledger match OpenAPI
+    s_ack, rec_ack, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_ack == 200
+    _validate_response(spec, "Receipt", rec_ack)
+
+    # Fresh key on already acknowledged -> 409 ALREADY_ACKNOWLEDGED
+    s_dup, err_dup, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_dup == 409 and err_dup["code"] == "ALREADY_ACKNOWLEDGED"
+    _validate_response(spec, "Error", err_dup)
+
+    _, snap_after, _ = _invoke(handler, "GET", f"/rounds/{round_id}", token=c_tok)
+    _validate_response(spec, "Snapshot", snap_after)
+    ld = snap_after["loads"][0]
+    assert ld["instructionRevision"] == 4
+    assert ld["acknowledgedRevision"] == 4
+    assert ld["acknowledgedBy"] == "v1"
+    assert ld["acknowledgedAt"] == "2026-12-16T18:00:00.000Z"
+
+    _, led, _ = _invoke(handler, "GET", f"/rounds/{round_id}/ledger", token=c_tok)
+    _validate_response(spec, "Events", led)
+    assert led["events"][0]["kind"] == "ACK_INSTRUCTION"

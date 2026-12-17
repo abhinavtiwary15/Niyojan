@@ -81,7 +81,7 @@ ProposalBlocker = Literal[
 ]
 ResourceType = Literal["blankets", "hygiene_kits"]
 EventKind = Literal[
-    "CREATE", "EDIT", "APPROVE", "CLAIM", "PICKUP", "DELIVER", "RETURN"
+    "CREATE", "EDIT", "APPROVE", "CLAIM", "PICKUP", "DELIVER", "RETURN", "ACK_INSTRUCTION"
 ]
 
 
@@ -189,6 +189,10 @@ class LoadModel(StrictModel):
     units: Int0To9999
     toDeliver: Int0To9999
     toReturn: Int0To9999
+    instructionRevision: Optional[IntVersion] = None
+    acknowledgedRevision: Optional[IntVersion] = None
+    acknowledgedBy: Optional[Literal["v1", "v2"]] = None
+    acknowledgedAt: Optional[UtcMsStr] = None
 
 
 class StockModel(StrictModel):

@@ -93,9 +93,13 @@ class LoadState:
     units: int
     to_deliver: int
     to_return: int
+    instruction_revision: int | None = None
+    acknowledged_revision: int | None = None
+    acknowledged_by: str | None = None
+    acknowledged_at: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "loadId": self.load_id,
             "site": self.site,
             "status": self.status,
@@ -105,9 +109,20 @@ class LoadState:
             "toDeliver": self.to_deliver,
             "toReturn": self.to_return,
         }
+        if self.instruction_revision is not None:
+            out["instructionRevision"] = self.instruction_revision
+        if self.acknowledged_revision is not None:
+            out["acknowledgedRevision"] = self.acknowledged_revision
+        if self.acknowledged_by is not None:
+            out["acknowledgedBy"] = self.acknowledged_by
+        if self.acknowledged_at is not None:
+            out["acknowledgedAt"] = self.acknowledged_at
+        return out
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "LoadState":
+        raw_inst = data.get("instructionRevision")
+        raw_ack = data.get("acknowledgedRevision")
         return cls(
             load_id=data["loadId"],
             site=data["site"],
@@ -117,6 +132,10 @@ class LoadState:
             units=int(data["units"]),
             to_deliver=int(data["toDeliver"]),
             to_return=int(data["toReturn"]),
+            instruction_revision=int(raw_inst) if raw_inst is not None else None,
+            acknowledged_revision=int(raw_ack) if raw_ack is not None else None,
+            acknowledged_by=data.get("acknowledgedBy"),
+            acknowledged_at=data.get("acknowledgedAt"),
         )
 
 

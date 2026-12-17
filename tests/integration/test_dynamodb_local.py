@@ -625,3 +625,27 @@ def test_dynamodb_local_ledger_before_version_pagination_and_round_replay(ddb_ta
 
     all_versions = [e["version"] for e in p1["events"]] + [e["version"] for e in p2["events"]]
     assert all_versions == list(range(28, 0, -1))
+
+
+@pytest.mark.integration
+def test_dynamodb_local_acknowledge_persistence_and_replay(ddb_table) -> None:
+    repo, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler)
+
+    _, snap = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["v1"])
+    load_id = snap["loads"][0]["loadId"]
+
+    assert invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/claim", {"revision": 1}, token=tokens["v1"], idem_key=str(uuid.uuid4()))[0] == 200
+    assert invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/pickup", {"revision": 2}, token=tokens["v1"], idem_key=str(uuid.uuid4()))[0] == 200
+    assert invoke_http(handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 3, "need": 10}, token=tokens["coordinator"], idem_key=str(uuid.uuid4()))[0] == 200
+
+    ack_key = str(uuid.uuid4())
+    s1, r1 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
+    s2, r2 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
+    assert s1 == 200 and s2 == 200 and r1 == r2
+
+    _, snap_after = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+    ld = snap_after["loads"][0]
+    assert ld["instructionRevision"] == 4
+    assert ld["acknowledgedRevision"] == 4
+    assert ld["acknowledgedBy"] == "v1"

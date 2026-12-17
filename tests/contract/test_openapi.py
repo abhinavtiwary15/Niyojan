@@ -38,6 +38,7 @@ def test_openapi_spec_is_valid_3_1_and_synced(openapi_spec: dict) -> None:
         ("/rounds/{roundId}/loads/{loadId}/pickup", "post"): "pickup",
         ("/rounds/{roundId}/loads/{loadId}/deliver", "post"): "deliver",
         ("/rounds/{roundId}/loads/{loadId}/return", "post"): "returnLoad",
+        ("/rounds/{roundId}/loads/{loadId}/acknowledge", "post"): "acknowledgeLoad",
     }
     found_ops = {}
     for path, methods in openapi_spec["paths"].items():

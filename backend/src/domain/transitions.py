@@ -76,6 +76,7 @@ def edit_need(
             pack_size = max(1, new_state.pack_size)
             to_deliver = (min(active_load.units, outstanding) // pack_size) * pack_size
             to_return = active_load.units - to_deliver
+            active_load.instruction_revision = active_load.revision
             if to_deliver == 0:
                 active_load.status = "RETURN_DUE"
                 active_load.to_deliver = 0
@@ -86,6 +87,8 @@ def edit_need(
                 active_load.to_return = to_return
                 load_note = f"; load rev {active_load.revision} (deliver {to_deliver}, return {to_return})"
         else:
+            if active_load.status == "CLAIMED":
+                active_load.instruction_revision = active_load.revision
             load_note = f"; load rev {active_load.revision}"
 
     new_state.version += 1
@@ -183,6 +186,8 @@ def approve_proposal(
             elif line.after != active_load.units:
                 active_load.units = line.after
                 active_load.revision += 1
+                if active_load.status == "CLAIMED":
+                    active_load.instruction_revision = active_load.revision
                 summary_parts.append(f"{line.site} {line.before}->{line.after}")
                 delta = line.after - line.before
                 if delta < 0:
@@ -522,6 +527,69 @@ def return_load(
         kind="RETURN",
         subject=f"load:{load_id}",
         details=f"{actor} returned {returned_units} units from {new_load.site} to Night Hub.",
+        stock=stock,
+    )
+    return new_state, event
+
+
+def acknowledge_load(
+    state: RoundState,
+    load_id: str,
+    actor: str,
+    revision: int,
+    now_fn: Callable[[], datetime],
+    uuid_fn: Callable[[], str],
+) -> tuple[RoundState, EventRecord]:
+    """Record server-backed volunteer acknowledgement of a revised instruction."""
+    load = state.loads.get(load_id)
+    if load is None:
+        raise DomainError(404, "NOT_FOUND", "Load not found.")
+
+    if load.owner != actor:
+        raise DomainError(
+            403,
+            "FORBIDDEN",
+            "Only the assigned volunteer can acknowledge this load's instruction.",
+        )
+
+    if load.status not in ("CLAIMED", "OUT", "RETURN_DUE") or load.instruction_revision is None:
+        raise DomainError(
+            409,
+            "INVALID_STATE",
+            "This load has no revised instruction awaiting acknowledgement.",
+        )
+
+    if load.revision != revision:
+        raise DomainError(
+            409,
+            "STALE_INSTRUCTION",
+            "The load changed. Review the latest instruction.",
+        )
+
+    if load.acknowledged_revision == load.instruction_revision:
+        raise DomainError(
+            409,
+            "ALREADY_ACKNOWLEDGED",
+            "This revised instruction has already been acknowledged.",
+        )
+
+    new_state = deepcopy(state)
+    new_load = new_state.loads[load_id]
+    now_str = format_utc_ms(now_fn())
+    new_load.acknowledged_revision = new_load.revision
+    new_load.acknowledged_by = actor
+    new_load.acknowledged_at = now_str
+    new_state.version += 1
+
+    stock = validate_invariants(new_state)
+    event = EventRecord(
+        event_id=uuid_fn(),
+        version=new_state.version,
+        at=now_str,
+        actor=actor,
+        kind="ACK_INSTRUCTION",
+        subject=f"load:{load_id}",
+        details=f"{actor} acknowledged revised instruction for {new_load.site} (rev {new_load.revision}).",
         stock=stock,
     )
     return new_state, event

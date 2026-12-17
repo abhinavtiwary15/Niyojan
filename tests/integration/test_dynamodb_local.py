@@ -19,7 +19,7 @@ from repository import DynamoDBRepository, IdempotencyRecord, TransactionConflic
 from tests.integration.helpers import create_demo_round, invoke_http, sha256_hex
 
 DYNAMODB_LOCAL_ENDPOINT = os.environ.get("DYNAMODB_LOCAL_ENDPOINT", "http://127.0.0.1:8000")
-FIXED_NOW = datetime(2026, 12, 16, 18, 0, 0, tzinfo=timezone.utc)
+FIXED_NOW = datetime.now(timezone.utc).replace(microsecond=0)
 
 
 def _make_ddb_client():
@@ -364,7 +364,7 @@ def test_dynamodb_local_no_partial_transactions(ddb_table) -> None:
     bad_evt = EventRecord(
         event_id=f"evt-{uuid.uuid4()}",
         version=2,
-        at="2026-12-16T18:00:00.000Z",
+        at=FIXED_NOW.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         actor="coordinator",
         kind="EDIT",
         subject="A",
@@ -483,15 +483,16 @@ def test_dynamodb_local_v2_policy_capacity_subsequent_trip(ddb_table) -> None:
 def test_dynamodb_local_expiry_boundary(ddb_table) -> None:
     table_name, client = ddb_table
     repo = DynamoDBRepository(table_name=table_name, client=client)
-    t_frac = datetime(2026, 12, 16, 18, 0, 0, 400000, tzinfo=timezone.utc)
+    base_now = datetime.now(timezone.utc).replace(microsecond=0)
+    t_frac = base_now + timedelta(microseconds=400000)
     clock = {"now": t_frac}
     handler = create_handler(repo=repo, now_fn=lambda: clock["now"])
     round_id, tokens = create_demo_round(handler)
 
     state = repo.get_state(round_id)
     assert state is not None
-    # Ceiling whole second: 18:00:00.400 -> 18:00:01 + TTL_HOURS (8h)
-    expected_ttl_epoch = int((datetime(2026, 12, 16, 18, 0, 1, tzinfo=timezone.utc) + timedelta(hours=8)).timestamp())
+    # Ceiling whole second: base_now + 0.400s -> base_now + 1s + TTL_HOURS (8h)
+    expected_ttl_epoch = int((base_now + timedelta(seconds=1, hours=8)).timestamp())
     assert state.ttl_epoch == expected_ttl_epoch
 
     # 1 second before expiry: edit succeeds

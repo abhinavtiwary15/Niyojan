@@ -579,11 +579,14 @@ def test_server_backed_acknowledge_reedit_replay_and_legacy_compat() -> None:
 
     # Edit A need 20 -> 12 -> instructionRevision=4
     assert invoke_http(handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 3, "need": 12}, token=tokens["coordinator"], idem_key=str(uuid.uuid4()))[0] == 200
+    _, snap_pre_ack = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
 
     ack_key = str(uuid.uuid4())
     s1, r1 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
     s2, r2 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
     assert s1 == 200 and s2 == 200 and r1 == r2
+    _, snap_post_ack = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+    assert snap_post_ack["stock"] == snap_pre_ack["stock"]
 
     # Second EDIT 12 -> 8 bumps instructionRevision to 5 while acknowledgedRevision stays 4
     clock[0] += timedelta(minutes=1)

@@ -508,9 +508,18 @@ def test_acknowledge_load_contract_and_errors(spec: dict) -> None:
     _validate_response(spec, "Error", err_stale)
 
     # Valid acknowledge -> 200 ReceiptResponse, Snapshot & Ledger match OpenAPI
-    s_ack, rec_ack, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    ack_key = str(uuid.uuid4())
+    s_ack, rec_ack, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=ack_key)
     assert s_ack == 200
     _validate_response(spec, "Receipt", rec_ack)
+
+    # Same key with different revision -> 409 KEY_REUSED; unknown loadId or roundId -> 404 NOT_FOUND
+    s_kr, err_kr, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 99}, token=v1_tok, idem_key=ack_key)
+    assert s_kr == 409 and err_kr["code"] == "KEY_REUSED"
+    s_nf1, err_nf1, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{uuid.uuid4()}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_nf1 == 404 and err_nf1["code"] == "NOT_FOUND"
+    s_nf2, err_nf2, _ = _invoke(handler, "POST", f"/rounds/{uuid.uuid4()}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))
+    assert s_nf2 == 404 and err_nf2["code"] == "NOT_FOUND"
 
     # Fresh key on already acknowledged -> 409 ALREADY_ACKNOWLEDGED
     s_dup, err_dup, _ = _invoke(handler, "POST", f"/rounds/{round_id}/loads/{load_a_id}/acknowledge", {"revision": 4}, token=v1_tok, idem_key=str(uuid.uuid4()))

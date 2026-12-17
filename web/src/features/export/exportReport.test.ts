@@ -274,4 +274,36 @@ describe('exportReport', () => {
       'roundId,asOfVersion,simulated,version,at,actor,kind,subject,details,received,available,reserved,inTransit,delivered',
     );
   });
+
+  it('validates and serializes ACK_INSTRUCTION ledger events in JSON and CSV exports', () => {
+    const snapshot = makeSnapshot({
+      version: 3,
+      stock: { received: 30, available: 18, reserved: 12, inTransit: 0, delivered: 0 },
+    });
+    const events: EventItem[] = [
+      makeEvent(3, {
+        kind: 'ACK_INSTRUCTION',
+        actor: 'v1',
+        subject: 'load:22222222-2222-4222-8222-222222222222',
+        details: 'Volunteer v1 acknowledged instruction rev 2',
+        stock: { received: 30, available: 18, reserved: 12, inTransit: 0, delivered: 0 },
+      }),
+      makeEvent(2),
+      makeEvent(1),
+    ];
+    const ascending = validateLedgerPages(snapshot, [{ events }]);
+    assert.deepEqual(
+      ascending.map((e) => e.kind),
+      ['CREATE', 'APPROVE', 'ACK_INSTRUCTION'],
+    );
+    const json = JSON.parse(serializeSummaryJson(snapshot, ascending)) as {
+      reportSchemaVersion: number;
+      ledger: EventItem[];
+    };
+    assert.equal(json.reportSchemaVersion, 1);
+    assert.equal(json.ledger[2]?.kind, 'ACK_INSTRUCTION');
+
+    const csv = serializeLedgerCsv(snapshot, ascending);
+    assert.ok(csv.includes(',v1,ACK_INSTRUCTION,load:22222222-2222-4222-8222-222222222222,'));
+  });
 });

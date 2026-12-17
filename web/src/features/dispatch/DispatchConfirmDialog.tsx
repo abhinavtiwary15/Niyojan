@@ -7,6 +7,7 @@ interface DispatchConfirmDialogProps {
   confirmLabel: string;
   confirmingLabel: string;
   isPending: boolean;
+  isDisabled?: boolean;
   errorText: string | null;
   onBack: () => void;
   onConfirm: () => void;
@@ -18,6 +19,7 @@ export function DispatchConfirmDialog({
   confirmLabel,
   confirmingLabel,
   isPending,
+  isDisabled = false,
   errorText,
   onBack,
   onConfirm,
@@ -86,7 +88,7 @@ export function DispatchConfirmDialog({
             type="button"
             className="v1-btn-primary-lg"
             onClick={onConfirm}
-            disabled={isPending}
+            disabled={isPending || isDisabled}
           >
             {isPending ? confirmingLabel : confirmLabel}
           </button>

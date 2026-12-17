@@ -282,6 +282,9 @@ export function DispatchView({
         setDetailError(msg);
       }
       setLocalStatus(err instanceof ApiError ? getApiErrorMessage(err, t) : msg);
+      if (err instanceof ApiError && err.isTerminalAuthOrRound) {
+        await refreshSnapshot();
+      }
     },
   });
 
@@ -869,6 +872,7 @@ export function DispatchView({
             pendingDialog === 'pickup' ? t('vol.pickingUpBtn') : t('vol.deliveringBtn')
           }
           isPending={loadMutation.isPending}
+          isDisabled={syncStatus.writesBlocked}
           errorText={dialogError}
           onBack={() => {
             setPendingDialog(null);

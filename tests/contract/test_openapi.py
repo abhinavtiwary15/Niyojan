@@ -6,6 +6,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -26,7 +27,7 @@ def test_openapi_spec_is_valid_3_1_and_synced(openapi_spec: dict) -> None:
     contracts_spec = json.loads(OPENAPI_CONTRACTS.read_text(encoding="utf-8"))
     assert openapi_spec == contracts_spec, "contracts/Niyojan.openapi.json drifted from root Niyojan.openapi.json"
 
-    # Verify all 10 required operations exist
+    # Verify the public operations and their operation IDs.
     expected_ops = {
         ("/rounds", "post"): "create",
         ("/rounds/{roundId}", "get"): "snapshot",
@@ -38,6 +39,7 @@ def test_openapi_spec_is_valid_3_1_and_synced(openapi_spec: dict) -> None:
         ("/rounds/{roundId}/loads/{loadId}/pickup", "post"): "pickup",
         ("/rounds/{roundId}/loads/{loadId}/deliver", "post"): "deliver",
         ("/rounds/{roundId}/loads/{loadId}/return", "post"): "returnLoad",
+        ("/rounds/{roundId}/loads/{loadId}/acknowledge", "post"): "acknowledgeLoad",
     }
     found_ops = {}
     for path, methods in openapi_spec["paths"].items():
@@ -45,6 +47,40 @@ def test_openapi_spec_is_valid_3_1_and_synced(openapi_spec: dict) -> None:
             if method in ("get", "post", "put", "delete", "patch"):
                 found_ops[(path, method)] = op["operationId"]
     assert found_ops == expected_ops
+
+
+@pytest.mark.contract
+def test_sam_http_routes_match_openapi(openapi_spec: dict) -> None:
+    class SamLoader(yaml.SafeLoader):
+        pass
+
+    def preserve_intrinsic(loader, tag, node):
+        if isinstance(node, yaml.ScalarNode):
+            value = loader.construct_scalar(node)
+        elif isinstance(node, yaml.SequenceNode):
+            value = loader.construct_sequence(node)
+        else:
+            value = loader.construct_mapping(node)
+        return {tag: value}
+
+    SamLoader.add_multi_constructor("!", preserve_intrinsic)
+    template = yaml.load((ROOT / "infra" / "template.yaml").read_text(encoding="utf-8"), Loader=SamLoader)
+    api_methods = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+    expected = {
+        ("/v1" + path, method.upper())
+        for path, operations in openapi_spec["paths"].items()
+        for method in operations
+        if method in api_methods
+    }
+    deployed = {
+        (event["Properties"]["Path"], event["Properties"]["Method"].upper())
+        for resource in template["Resources"].values()
+        if resource["Type"] == "AWS::Serverless::Function"
+        for event in resource["Properties"].get("Events", {}).values()
+        if event["Type"] == "HttpApi"
+        and event["Properties"].get("ApiId") == {"Ref": "NiyojanHttpApi"}
+    }
+    assert deployed == expected
 
 
 @pytest.mark.contract

@@ -46,13 +46,15 @@ if (Test-Path (Join-Path $RepoRoot ".git")) {
     }
 }
 
-Write-Host "==> [2/4] Frontend: typecheck, lint, build" -ForegroundColor Cyan
+Write-Host "==> [2/4] Frontend: typecheck, lint, unit tests, build" -ForegroundColor Cyan
 Push-Location (Join-Path $RepoRoot "web")
 try {
     npm run typecheck
     if ($LASTEXITCODE -ne 0) { throw "web typecheck failed" }
     npm run lint
     if ($LASTEXITCODE -ne 0) { throw "web lint failed" }
+    node --test src/i18n/messages.test.ts src/features/export/exportReport.test.ts src/features/export/exportLoader.test.ts
+    if ($LASTEXITCODE -ne 0) { throw "web node --test failed" }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "web build failed" }
 }

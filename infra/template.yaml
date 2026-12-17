@@ -224,6 +224,12 @@ Resources:
             ApiId: !Ref NiyojanHttpApi
             Path: /v1/rounds/{roundId}/loads/{loadId}/return
             Method: POST
+        AcknowledgeLoad:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/rounds/{roundId}/loads/{loadId}/acknowledge
+            Method: POST
 
 Outputs:
   ApiBaseUrl:

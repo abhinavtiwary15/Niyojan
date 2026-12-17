@@ -18,7 +18,7 @@ export function TopBar({
   syncStatus,
   onResetClick,
 }: TopBarProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
 
   return (
     <header className="top-bar">
@@ -53,12 +53,12 @@ export function TopBar({
         </span>
         {expiresAt && (
           <span>
-            <strong>{t('topbar.expiresLabel')}</strong> {formatIstDateTime(expiresAt)}
+            <strong>{t('topbar.expiresLabel')}</strong> {formatIstDateTime(expiresAt, locale)}
           </span>
         )}
         <span>
           <strong>{t('topbar.lastRefreshLabel')}</strong>{' '}
-          {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs) : '—'}
+          {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
           {syncStatus.ageSeconds !== null
             ? t('topbar.agoSuffix', { seconds: syncStatus.ageSeconds })
             : ''}

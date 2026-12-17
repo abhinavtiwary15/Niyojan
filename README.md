@@ -93,13 +93,13 @@ npm run typecheck
 npm run lint
 npm run build
 Pop-Location
-node --test web/src/features/export/exportReport.test.ts web/src/features/export/exportLoader.test.ts
+node --test web/src/i18n/messages.test.ts web/src/features/export/exportReport.test.ts web/src/features/export/exportLoader.test.ts
 ```
 
 **Linux / macOS (bash)**
 ```bash
 (cd web && npm run typecheck && npm run lint && npm run build)
-node --test web/src/features/export/exportReport.test.ts web/src/features/export/exportLoader.test.ts
+node --test web/src/i18n/messages.test.ts web/src/features/export/exportReport.test.ts web/src/features/export/exportLoader.test.ts
 ```
 
 ### 4. Run Tests (Unit, Property, Contract, Integration, Playwright E2E)
@@ -186,6 +186,22 @@ During an active coordinator session (before round expiry), the **Audit Ledger**
 - **JSON Summary**: UTF-8 JSON with top-level keys `reportSchemaVersion: 1`, `roundId`, `asOfVersion`, `exportedAt` (UTC), `expiresAt` (UTC), `simulated`, `policy`, `stock`, `sites`, `loads`, and `ledger` (ordered oldest-to-newest `1..N`).
 - **CSV Ledger**: UTF-8 CRLF (`\r\n`) CSV with header `roundId,asOfVersion,simulated,version,at,actor,kind,subject,details,received,available,reserved,inTransit,delivered` and RFC 4180 quoting.
 - **Safety & Bounds**: Capped at 1,000 events (40 ledger requests) and a 90-second deadline; validates descending `N..1` sequence, cursor continuity, and stock conservation before download; neutralizes spreadsheet formula prefixes (`=`, `+`, `-`, `@`, and leading `\t`/`\r` or leading whitespace/control characters before formula prefixes) in text cells while keeping numeric inventory columns unquoted.
+
+---
+
+## Multilingual Support, Server-Backed Acknowledgement & Reliability
+
+- **Locale Registry (`web/src/i18n/registry.ts`)**: Supports English (`en`, `English`), Hindi (`hi`, `हिन्दी`), and Bengali (`bn`, `বাংলা`) with per-device independent preference (`localStorage`), `<html lang>` + `dir` management, `Intl` formatting in the explicit `Asia/Kolkata` (`IST`) round timezone, and a pluggable registry ready for Santali (`sat`) or additional locales. Language parity (`0` missing keys, matching placeholders, no English leakage) is verified by `web/src/i18n/messages.test.ts`.
+- **Server-Backed Instruction Acknowledgement**: `POST /v1/rounds/{roundId}/loads/{loadId}/acknowledge` records `acknowledgedRevision`, `acknowledgedBy`, and `acknowledgedAt` on the load, appends an `ACK_INSTRUCTION` ledger event, and advances the round `version` (keeping `load.revision` unchanged for `deliver`/`return` compatibility, preserving contiguous `1..N` export versions, and keeping legacy loads without `instructionRevision` unblocked). Re-editing an `OUT` load advances `instructionRevision` so the UI returns to **Awaiting acknowledgement** while keeping prior `ACK_INSTRUCTION` events in the ledger.
+- **Offline / Stale Reconnect Guard & Coordinator Follow-Up**: When offline or when a snapshot is stale, the volunteer view preserves and displays the last confirmed instruction (`vN` + timestamp) and disables acknowledgement/stock actions until a fresh snapshot arrives. Coordinators can filter Dispatch by **Unacknowledged changes** and **Surplus due back**, and print a clean handoff summary (**Print handoff summary**, `@media print`).
+
+### Two-Device Multilingual Demo Script (`en` Coordinator + `bn` Volunteer)
+
+1. Start a 30-blanket `demo` round in Device 1 (Coordinator, `English`).
+2. Open the Volunteer `V1` link on Device 2 (mobile `360px` or second browser context) and switch its language to **বাংলা** (`bn`).
+3. On Device 2 (`bn`), claim and pick up Site A (`8` blankets).
+4. On Device 1 (`en`), edit Site A's confirmed need from `8` to `5`; open **Dispatch** -> **Unacknowledged changes** / **Surplus due back** to see Site A marked **Awaiting acknowledgement**.
+5. On Device 2 (`bn`), tap **আপডেট করা নির্দেশনা নিশ্চিত করুন** (`Confirm Updated Instruction`) and verify Device 1 updates to **Acknowledged** with an IST timestamp, then complete delivery (`5`) and surplus return (`3`).
 
 ---
 

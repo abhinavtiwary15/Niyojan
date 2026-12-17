@@ -35,6 +35,7 @@
   font-family:
     'Inter',
     'Noto Sans Devanagari',
+    'Noto Sans Bengali',
     'Nirmala UI',
     'Kohinoor Devanagari',
     system-ui,
@@ -1862,4 +1863,50 @@ select {
   line-height: 18px;
   font-weight: 600;
   color: var(--muted);
+}
+
+.v2-ack-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.v2-print-only {
+  display: none;
+}
+
+@media print {
+  .v1-rail,
+  .v1-header-right,
+  .v1-mobile-menu-btn,
+  .v2-tabs,
+  .v2-queue-col,
+  .v1-decision-actions,
+  .v2-no-print,
+  .skip-link {
+    display: none !important;
+  }
+
+  .v1-shell,
+  .v1-main-column,
+  .v1-workspace,
+  .v1-sheet-card,
+  .v2-dispatch-split,
+  .v2-detail-col {
+    display: block !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .v2-print-only {
+    display: block !important;
+    border: 1px solid #0b1728;
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
 }

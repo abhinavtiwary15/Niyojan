@@ -331,4 +331,22 @@ export const apiClient = {
       body,
     });
   },
+
+  acknowledgeLoad(
+    roundId: string,
+    token: string,
+    loadId: string,
+    body: ActionBody,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<Receipt> {
+    return requestJson<Receipt>({
+      method: 'POST',
+      path: `/rounds/${encodeURIComponent(roundId)}/loads/${encodeURIComponent(loadId)}/acknowledge`,
+      token,
+      idempotencyKey,
+      body,
+      signal,
+    });
+  },
 };

@@ -562,3 +562,44 @@ def test_v3_hygiene_kits_mid_route_reduction_whole_pack_split() -> None:
 
     _, snap_end = invoke_http(handler, "GET", f"/rounds/{round_id}", token=c_tok)
     assert snap_end["stock"] == {"received": 40, "available": 30, "reserved": 0, "inTransit": 0, "delivered": 10}
+
+
+@pytest.mark.integration
+def test_server_backed_acknowledge_reedit_replay_and_legacy_compat() -> None:
+    repo = InMemoryRepository()
+    clock = [datetime(2026, 12, 16, 18, 0, 0, tzinfo=timezone.utc)]
+    handler = create_handler(repo=repo, now_fn=lambda: clock[0])
+    round_id, tokens = create_demo_round(handler)
+
+    _, snap = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["v1"])
+    load_id = snap["loads"][0]["loadId"]
+
+    assert invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/claim", {"revision": 1}, token=tokens["v1"], idem_key=str(uuid.uuid4()))[0] == 200
+    assert invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/pickup", {"revision": 2}, token=tokens["v1"], idem_key=str(uuid.uuid4()))[0] == 200
+
+    # Edit A need 20 -> 12 -> instructionRevision=4
+    assert invoke_http(handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 3, "need": 12}, token=tokens["coordinator"], idem_key=str(uuid.uuid4()))[0] == 200
+    _, snap_pre_ack = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+
+    ack_key = str(uuid.uuid4())
+    s1, r1 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
+    s2, r2 = invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/acknowledge", {"revision": 4}, token=tokens["v1"], idem_key=ack_key)
+    assert s1 == 200 and s2 == 200 and r1 == r2
+    _, snap_post_ack = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+    assert snap_post_ack["stock"] == snap_pre_ack["stock"]
+
+    # Second EDIT 12 -> 8 bumps instructionRevision to 5 while acknowledgedRevision stays 4
+    clock[0] += timedelta(minutes=1)
+    assert invoke_http(handler, "PUT", f"/rounds/{round_id}/needs/A", {"version": 5, "need": 8}, token=tokens["coordinator"], idem_key=str(uuid.uuid4()))[0] == 200
+
+    _, snap_mid = invoke_http(handler, "GET", f"/rounds/{round_id}", token=tokens["coordinator"])
+    ld_mid = next(l for l in snap_mid["loads"] if l["loadId"] == load_id)
+    assert ld_mid["instructionRevision"] == 5
+    assert ld_mid["acknowledgedRevision"] == 4
+
+    # Historical ACK_INSTRUCTION event stays in ledger (count == 1)
+    _, led = invoke_http(handler, "GET", f"/rounds/{round_id}/ledger", token=tokens["coordinator"])
+    assert [e["kind"] for e in led["events"]].count("ACK_INSTRUCTION") == 1
+
+    # Deliver still works with load.revision (5) even without re-ack at API level (legacy-compatible)
+    assert invoke_http(handler, "POST", f"/rounds/{round_id}/loads/{load_id}/deliver", {"revision": 5}, token=tokens["v1"], idem_key=str(uuid.uuid4()))[0] == 200

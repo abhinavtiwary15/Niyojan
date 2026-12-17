@@ -58,9 +58,9 @@ jobs:
           (cd contracts && npm run check)
           git diff --exit-code -- contracts/generated/api.ts
 
-      - name: Frontend typecheck, lint, and build
+      - name: Frontend typecheck, lint, unit tests, and build
         run: |
-          (cd web && npm run typecheck && npm run lint && npm run build)
+          (cd web && npm run typecheck && npm run lint && node --test src/i18n/messages.test.ts src/features/export/exportReport.test.ts src/features/export/exportLoader.test.ts && npm run build)
 
       - name: Run full pytest suite with required DynamoDB Local and Playwright
         env:

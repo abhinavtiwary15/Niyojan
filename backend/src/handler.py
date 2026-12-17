@@ -24,6 +24,7 @@ from domain.invariants import (
     compute_stock,
 )
 from domain.transitions import (
+    acknowledge_load,
     approve_proposal,
     claim_load,
     deliver_load,
@@ -102,6 +103,11 @@ _ROUTE_PATTERNS = [
         "POST",
         re.compile(r"^/v1/rounds/(?P<roundId>[^/]+)/loads/(?P<loadId>[^/]+)/return$"),
         "returnLoad",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/rounds/(?P<roundId>[^/]+)/loads/(?P<loadId>[^/]+)/acknowledge$"),
+        "acknowledge",
     ),
 ]
 
@@ -237,6 +243,10 @@ def _snapshot_from_state(state: RoundState, actor: str) -> dict[str, Any]:
             units=ld.units,
             toDeliver=ld.to_deliver,
             toReturn=ld.to_return,
+            instructionRevision=ld.instruction_revision,
+            acknowledgedRevision=ld.acknowledged_revision,
+            acknowledgedBy=ld.acknowledged_by,  # type: ignore[arg-type]
+            acknowledgedAt=ld.acknowledged_at,
         )
         for ld in sorted(state.loads.values(), key=lambda x: (x.site, x.load_id))
     ]
@@ -256,7 +266,12 @@ def _snapshot_from_state(state: RoundState, actor: str) -> dict[str, Any]:
         resourceType=state.resource_type,  # type: ignore[arg-type]
         packSize=state.pack_size,  # type: ignore[arg-type]
     )
-    return snap.model_dump(by_alias=True)
+    out = snap.model_dump(by_alias=True)
+    for load_dict in out["loads"]:
+        for opt_key in ("instructionRevision", "acknowledgedRevision", "acknowledgedBy", "acknowledgedAt"):
+            if load_dict.get(opt_key) is None:
+                load_dict.pop(opt_key, None)
+    return out
 
 
 def _proposal_to_response(plan: Any) -> dict[str, Any]:
@@ -522,7 +537,7 @@ def create_handler(
                 return finish(existing_req.status_code, existing_req.body, "REPLAYED")
 
             # Execute mutation with bounded conflict re-evaluation for unrelated load writes
-            max_attempts = 3 if matched_op in ("claim", "pickup", "deliver", "returnLoad") else 1
+            max_attempts = 3 if matched_op in ("claim", "pickup", "deliver", "returnLoad", "acknowledge") else 1
             for attempt in range(max_attempts):
                 now_dt = now_fn()
                 now_epoch = int(now_dt.timestamp())
@@ -568,6 +583,10 @@ def create_handler(
                         )
                     elif matched_op == "deliver":
                         new_state, evt = deliver_load(
+                            state, load_id, actor, parsed_body.revision, now_fn, uuid_fn
+                        )
+                    elif matched_op == "acknowledge":
+                        new_state, evt = acknowledge_load(
                             state, load_id, actor, parsed_body.revision, now_fn, uuid_fn
                         )
                     else:  # returnLoad

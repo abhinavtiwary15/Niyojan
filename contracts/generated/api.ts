@@ -204,6 +204,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rounds/{roundId}/loads/{loadId}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * acknowledge revised instruction using current load revision
+         * @description Allowed: volunteer owner
+         */
+        post: operations["acknowledgeLoad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -272,6 +292,12 @@ export interface components {
             units: number;
             toDeliver: number;
             toReturn: number;
+            instructionRevision?: number;
+            acknowledgedRevision?: number;
+            /** @enum {string} */
+            acknowledgedBy?: "v1" | "v2";
+            /** Format: date-time */
+            acknowledgedAt?: string;
         };
         Snapshot: {
             /** Format: uuid */
@@ -346,7 +372,7 @@ export interface components {
             /** @enum {string} */
             actor: "coordinator" | "v1" | "v2";
             /** @enum {string} */
-            kind: "CREATE" | "EDIT" | "APPROVE" | "CLAIM" | "PICKUP" | "DELIVER" | "RETURN";
+            kind: "CREATE" | "EDIT" | "APPROVE" | "CLAIM" | "PICKUP" | "DELIVER" | "RETURN" | "ACK_INSTRUCTION";
             subject: string;
             details: string;
             stock: {
@@ -814,6 +840,56 @@ export interface operations {
         };
     };
     returnLoad: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                roundId: string;
+                loadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Action"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            410: components["responses"]["ErrorResponse"];
+            413: components["responses"]["ErrorResponse"];
+            415: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            429: components["responses"]["ErrorResponse"];
+            500: components["responses"]["ErrorResponse"];
+            503: components["responses"]["ErrorResponse"];
+            /** @description See error matrix in engineering plan. Gateway errors may omit envelope. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    acknowledgeLoad: {
         parameters: {
             query?: never;
             header: {

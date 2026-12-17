@@ -1,0 +1,51 @@
+export type Locale = 'en' | 'hi' | 'bn';
+export type TextDirection = 'ltr' | 'rtl';
+export type LocaleReviewStatus = 'approved' | 'awaiting_fluent_review';
+
+export interface LocaleDescriptor {
+  code: Locale;
+  /** Endonym displayed in the switcher (written in the language's own script). */
+  nativeName: string;
+  /** BCP 47 tag passed to Intl.NumberFormat / Intl.DateTimeFormat / Intl.PluralRules. */
+  intlLocale: string;
+  dir: TextDirection;
+  reviewStatus: LocaleReviewStatus;
+}
+
+export const DEFAULT_LOCALE: Locale = 'en';
+
+export const LOCALE_REGISTRY: readonly LocaleDescriptor[] = [
+  {
+    code: 'en',
+    nativeName: 'English',
+    intlLocale: 'en-IN',
+    dir: 'ltr',
+    reviewStatus: 'approved',
+  },
+  {
+    code: 'hi',
+    nativeName: 'हिन्दी',
+    intlLocale: 'hi-IN',
+    dir: 'ltr',
+    reviewStatus: 'approved',
+  },
+  {
+    code: 'bn',
+    nativeName: 'বাংলা',
+    intlLocale: 'bn-IN',
+    dir: 'ltr',
+    reviewStatus: 'awaiting_fluent_review',
+  },
+] as const;
+
+const LOCALE_BY_CODE = new Map<string, LocaleDescriptor>(
+  LOCALE_REGISTRY.map((entry) => [entry.code, entry]),
+);
+
+export function isSupportedLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && LOCALE_BY_CODE.has(value);
+}
+
+export function getLocaleMeta(locale: Locale): LocaleDescriptor {
+  return LOCALE_BY_CODE.get(locale) ?? LOCALE_REGISTRY[0]!;
+}

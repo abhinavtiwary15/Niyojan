@@ -123,6 +123,7 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
             assert deliver_btn.is_disabled(), "Delivery button must be disabled until updated instruction is confirmed"
 
             v1.get_by_role("button", name="Confirm Updated Instruction").click()
+            v1.get_by_text("Instruction acknowledged.").first.wait_for(timeout=10000)
             assert not deliver_btn.is_disabled()
             deliver_btn.click()
             v1.get_by_role("alertdialog").get_by_role("button", name="Confirm delivery").click()
@@ -131,8 +132,8 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
             v1.get_by_text("3 still with you").wait_for(timeout=10000)
             v1.get_by_role("button", name="Return 3").click()
             v1.get_by_role("tab", name="Completed").click()
-            v1.get_by_text("Site A").first.wait_for(timeout=10000)
-            v1.get_by_text("Closed").first.wait_for(timeout=10000)
+            v1.locator(".v2-queue-col").get_by_text("Site A").first.wait_for(timeout=10000)
+            v1.locator(".v2-queue-col").get_by_text("Closed").first.wait_for(timeout=10000)
 
             # 12. Offline UI blocking check on V1
             v1_ctx.set_offline(True)
@@ -153,16 +154,16 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
             dl_json = dl_json_info.value
             summary = json.loads(Path(dl_json.path()).read_text(encoding="utf-8"))
             rid = summary["roundId"]
-            assert dl_json.suggested_filename == f"niyojan-round-{rid}-v8-summary.json"
+            assert dl_json.suggested_filename == f"niyojan-round-{rid}-v9-summary.json"
             assert summary["reportSchemaVersion"] == 1
-            assert summary["asOfVersion"] == 8
+            assert summary["asOfVersion"] == 9
             assert summary["stock"] == {"received": 30, "available": 10, "reserved": 15, "inTransit": 0, "delivered": 5}
-            assert [e["version"] for e in summary["ledger"]] == list(range(1, 9))
+            assert [e["version"] for e in summary["ledger"]] == list(range(1, 10))
 
             with coord.expect_download() as dl_csv_info:
                 coord.get_by_role("button", name="Download ledger (CSV)").click()
             dl_csv = dl_csv_info.value
-            assert dl_csv.suggested_filename == f"niyojan-round-{rid}-v8-ledger.csv"
+            assert dl_csv.suggested_filename == f"niyojan-round-{rid}-v9-ledger.csv"
             csv_text = Path(dl_csv.path()).read_text(encoding="utf-8")
             rows = list(csv.reader(io.StringIO(csv_text)))
             assert rows[0] == [
@@ -170,8 +171,8 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
                 "actor", "kind", "subject", "details",
                 "received", "available", "reserved", "inTransit", "delivered",
             ]
-            assert len(rows) == 9
-            assert [int(r[3]) for r in rows[1:]] == list(range(1, 9))
+            assert len(rows) == 10
+            assert [int(r[3]) for r in rows[1:]] == list(range(1, 10))
         except Exception:
             print("V1 BODY:", v1.inner_text("body"))
             print("V1 URL:", v1.url)
@@ -271,6 +272,10 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             deliver_hi = v1.get_by_role("button", name="वितरण की पुष्टि करें")
             assert deliver_hi.is_disabled(), "Hindi delivery button must be disabled until confirmed"
             v1.get_by_role("button", name="अपडेट किए गए निर्देश की पुष्टि करें").click()
+            v1.wait_for_function(
+                "() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent?.includes('वितरण की पुष्टि करें')); return Boolean(b && !b.disabled); }",
+                timeout=10000,
+            )
             assert not deliver_hi.is_disabled()
             deliver_hi.click()
             v1.get_by_role("alertdialog").get_by_role("button", name="वितरण की पुष्टि करें").click()
@@ -278,8 +283,8 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             v1.get_by_text("1 अभी भी आपके पास हैं").wait_for(timeout=10000)
             v1.get_by_role("button", name="1 वापस करें").click()
             v1.get_by_role("tab", name="पूर्ण").click()
-            v1.get_by_text("साइट B").first.wait_for(timeout=10000)
-            v1.get_by_text("बंद").first.wait_for(timeout=10000)
+            v1.locator(".v2-queue-col").get_by_text("साइट B").first.wait_for(timeout=10000)
+            v1.locator(".v2-queue-col").get_by_text("बंद").first.wait_for(timeout=10000)
 
             # 360px layout & screen-reader semantics in Hindi
             assert v1.locator("[aria-live='polite']").count() >= 1
@@ -298,11 +303,11 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             with coord.expect_download() as dl_hi_json_info:
                 json_btn_hi.press("Enter")
             dl_hi_json = dl_hi_json_info.value
-            assert dl_hi_json.suggested_filename.endswith("-v7-summary.json")
-            coord.get_by_text("v7 (7 घटनाएँ) डाउनलोड हो गईं।").wait_for(timeout=10000)
+            assert dl_hi_json.suggested_filename.endswith("-v8-summary.json")
+            coord.get_by_text("v8 (8 घटनाएँ) डाउनलोड हो गईं।").wait_for(timeout=10000)
             assert coord.locator("[aria-live='polite']").count() >= 1
             hi_summary = json.loads(Path(dl_hi_json.path()).read_text(encoding="utf-8"))
-            assert hi_summary["asOfVersion"] == 7
+            assert hi_summary["asOfVersion"] == 8
             assert hi_summary["expiresAt"].endswith("Z")
             assert hi_summary["exportedAt"].endswith("Z")
             assert all(e["at"].endswith("Z") for e in hi_summary["ledger"])
@@ -311,7 +316,7 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             with coord.expect_download() as dl_hi_csv_info:
                 coord.get_by_role("button", name="लेज़र डाउनलोड करें (CSV)").click()
             dl_hi_csv = dl_hi_csv_info.value
-            assert dl_hi_csv.suggested_filename.endswith("-v7-ledger.csv")
+            assert dl_hi_csv.suggested_filename.endswith("-v8-ledger.csv")
         finally:
             coord_ctx.close()
             v1_ctx.close()

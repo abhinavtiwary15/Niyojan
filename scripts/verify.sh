@@ -45,8 +45,8 @@ if [ -d "$REPO_ROOT/.git" ]; then
   git diff --exit-code -- contracts/generated/api.ts
 fi
 
-echo "==> [2/4] Frontend: typecheck, lint, build"
-(cd "$REPO_ROOT/web" && npm run typecheck && npm run lint && npm run build)
+echo "==> [2/4] Frontend: typecheck, lint, unit tests, build"
+(cd "$REPO_ROOT/web" && npm run typecheck && npm run lint && node --test src/i18n/messages.test.ts src/features/export/exportReport.test.ts src/features/export/exportLoader.test.ts && npm run build)
 
 echo "==> [3/4] Backend, contract, and integration pytest suite"
 if [ "$REQUIRE_DB" -eq 1 ]; then

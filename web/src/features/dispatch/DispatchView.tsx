@@ -9,13 +9,26 @@ import {
   getApiErrorMessage,
 } from '../../i18n/errors';
 import { useLocale } from '../../i18n/locale';
-import { formatLoadStatus, formatUnitWord, formatUnitsAndPacks, type ResourceKind } from '../../ui/format';
+import {
+  formatIstDateTime,
+  formatIstTime,
+  formatLoadStatus,
+  formatUnitWord,
+  formatUnitsAndPacks,
+  type ResourceKind,
+} from '../../ui/format';
 import { DispatchConfirmDialog } from './DispatchConfirmDialog';
 
-type CoordinatorTab = 'all' | 'unclaimed' | 'inTransit' | 'delivered';
+type CoordinatorTab =
+  | 'all'
+  | 'unclaimed'
+  | 'inTransit'
+  | 'delivered'
+  | 'unacknowledged'
+  | 'surplusDue';
 type VolunteerTab = 'available' | 'myTasks' | 'completed';
 type DispatchTab = CoordinatorTab | VolunteerTab;
-type LoadActionKind = 'claim' | 'pickup' | 'deliver' | 'return';
+type LoadActionKind = 'claim' | 'pickup' | 'deliver' | 'return' | 'acknowledge';
 
 interface DispatchViewProps {
   session: TabSession;
@@ -24,7 +37,24 @@ interface DispatchViewProps {
   onAnnouncement?: (msg: string) => void;
 }
 
-const VALID_COORD_TABS = new Set<CoordinatorTab>(['all', 'unclaimed', 'inTransit', 'delivered']);
+interface LastConfirmedInstruction {
+  site: string;
+  version: number;
+  timestampMs: number;
+  units: number;
+  toDeliver: number;
+  toReturn: number;
+  status: Load['status'];
+}
+
+const VALID_COORD_TABS = new Set<CoordinatorTab>([
+  'all',
+  'unclaimed',
+  'inTransit',
+  'delivered',
+  'unacknowledged',
+  'surplusDue',
+]);
 const VALID_VOL_TABS = new Set<VolunteerTab>(['available', 'myTasks', 'completed']);
 
 function readInitialDispatchQuery(isCoordinator: boolean): {
@@ -60,19 +90,37 @@ function syncDispatchQueryParams(tab: DispatchTab, taskId: string | null): void 
   window.history.replaceState(null, '', url.toString());
 }
 
+function isLoadUnacknowledged(load: Load): boolean {
+  return (
+    load.instructionRevision !== undefined &&
+    load.instructionRevision !== null &&
+    load.acknowledgedRevision !== load.instructionRevision
+  );
+}
+
+function isLoadAcknowledged(load: Load): boolean {
+  return (
+    load.instructionRevision !== undefined &&
+    load.instructionRevision !== null &&
+    load.acknowledgedRevision === load.instructionRevision
+  );
+}
+
 export function DispatchView({
   session,
   snapshot,
   syncStatus,
   onAnnouncement,
 }: DispatchViewProps) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const queryClient = useQueryClient();
   const actor = snapshot.actor;
   const isCoordinator = actor === 'coordinator';
   const snapMeta = snapshot as Snapshot & { resourceType?: ResourceKind; packSize?: number };
-  const resourceType: ResourceKind = snapMeta.resourceType === 'hygiene_kits' ? 'hygiene_kits' : 'blankets';
-  const packSize = typeof snapMeta.packSize === 'number' && snapMeta.packSize > 1 ? snapMeta.packSize : 1;
+  const resourceType: ResourceKind =
+    snapMeta.resourceType === 'hygiene_kits' ? 'hygiene_kits' : 'blankets';
+  const packSize =
+    typeof snapMeta.packSize === 'number' && snapMeta.packSize > 1 ? snapMeta.packSize : 1;
 
   const initial = useMemo(() => readInitialDispatchQuery(isCoordinator), [isCoordinator]);
   const [activeTab, setActiveTab] = useState<DispatchTab>(initial.tab);
@@ -82,9 +130,12 @@ export function DispatchView({
   const [detailError, setDetailError] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState<string | null>(null);
 
-  // Track initial seen revision per owned load, and whether a revision change has been confirmed
+  // Track initial seen revision per owned load (fallback for legacy loads without instructionRevision)
   const baselineRevRef = useRef<Record<string, number>>({});
   const [confirmedRev, setConfirmedRev] = useState<Record<string, number>>({});
+  const [lastConfirmedByLoad, setLastConfirmedByLoad] = useState<
+    Record<string, LastConfirmedInstruction>
+  >({});
 
   useEffect(() => {
     for (const load of snapshot.loads) {
@@ -96,6 +147,32 @@ export function DispatchView({
       }
     }
   }, [snapshot.loads, actor]);
+
+  // Preserve last confirmed instruction snapshot when fresh (for offline/stale display)
+  useEffect(() => {
+    if (syncStatus.isStale) return;
+    setLastConfirmedByLoad((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const load of snapshot.loads) {
+        if (load.status === 'CLOSED' || load.status === 'CANCELLED') continue;
+        const existing = next[load.loadId];
+        if (!existing || existing.version !== snapshot.version) {
+          next[load.loadId] = {
+            site: load.site,
+            version: snapshot.version,
+            timestampMs: syncStatus.lastRefreshMs ?? Date.now(),
+            units: load.units,
+            toDeliver: load.toDeliver,
+            toReturn: load.toReturn,
+            status: load.status,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [snapshot.loads, snapshot.version, syncStatus.isStale, syncStatus.lastRefreshMs]);
 
   useEffect(() => {
     syncDispatchQueryParams(activeTab, selectedTaskId);
@@ -138,6 +215,8 @@ export function DispatchView({
           return apiClient.deliverLoad(session.roundId, session.token, loadId, body, key);
         case 'return':
           return apiClient.returnLoad(session.roundId, session.token, loadId, body, key);
+        case 'acknowledge':
+          return apiClient.acknowledgeLoad(session.roundId, session.token, loadId, body, key);
       }
     },
     onSuccess: async (receipt, vars) => {
@@ -146,7 +225,8 @@ export function DispatchView({
       setDialogError(null);
       setDetailError(null);
 
-      const nextRev = vars.revision + 1;
+      // acknowledgeLoad keeps load.revision unchanged; claim/pickup/deliver/return bump it
+      const nextRev = vars.action === 'acknowledge' ? vars.revision : vars.revision + 1;
       baselineRevRef.current[vars.loadId] = nextRev;
       setConfirmedRev((prev) => ({ ...prev, [vars.loadId]: nextRev }));
 
@@ -154,7 +234,6 @@ export function DispatchView({
         setActiveTab('myTasks');
         setSelectedTaskId(vars.loadId);
       } else if (vars.action === 'deliver' && !isCoordinator) {
-        // Keep selection if return is due, or move to completed if fully delivered
         setSelectedTaskId(vars.loadId);
       }
 
@@ -163,6 +242,7 @@ export function DispatchView({
         pickup: t('vol.msg.pickup'),
         deliver: t('vol.msg.deliver'),
         return: t('vol.msg.return'),
+        acknowledge: t('v2.ack.confirmedMsg'),
       };
       const msg = `${labels[vars.action]} (v${receipt.version})`;
       setLocalStatus(msg);
@@ -202,6 +282,9 @@ export function DispatchView({
         setDetailError(msg);
       }
       setLocalStatus(err instanceof ApiError ? getApiErrorMessage(err, t) : msg);
+      if (err instanceof ApiError && err.isTerminalAuthOrRound) {
+        await refreshSnapshot();
+      }
     },
   });
 
@@ -236,6 +319,12 @@ export function DispatchView({
           return sorted.filter((l) => l.status === 'OUT' || l.status === 'RETURN_DUE');
         case 'delivered':
           return sorted.filter((l) => l.status === 'CLOSED');
+        case 'unacknowledged':
+          return sorted.filter((l) => isLoadUnacknowledged(l));
+        case 'surplusDue':
+          return sorted.filter(
+            (l) => l.status === 'RETURN_DUE' || (l.status === 'OUT' && l.toReturn > 0),
+          );
         default:
           return sorted.filter((l) => l.status !== 'CANCELLED');
       }
@@ -259,12 +348,26 @@ export function DispatchView({
   const selectedSite = selectedLoad ? sitesByCode.get(selectedLoad.site) : undefined;
 
   const isOwnedByMe = selectedLoad !== null && selectedLoad.owner === actor;
-  const lastConfirmed = selectedLoad ? (confirmedRev[selectedLoad.loadId] ?? selectedLoad.revision) : 0;
+  const hasServerAck =
+    selectedLoad !== null &&
+    selectedLoad.instructionRevision !== undefined &&
+    selectedLoad.instructionRevision !== null;
+  const isAwaitingServerAck = selectedLoad !== null && isLoadUnacknowledged(selectedLoad);
+  const isServerAcknowledged = selectedLoad !== null && isLoadAcknowledged(selectedLoad);
+  const lastConfirmed = selectedLoad
+    ? (confirmedRev[selectedLoad.loadId] ?? selectedLoad.revision)
+    : 0;
   const instructionNeedsAck =
     selectedLoad !== null &&
     isOwnedByMe &&
-    (selectedLoad.status === 'CLAIMED' || selectedLoad.status === 'OUT') &&
-    selectedLoad.revision > lastConfirmed;
+    (isAwaitingServerAck ||
+      (!hasServerAck &&
+        (selectedLoad.status === 'CLAIMED' || selectedLoad.status === 'OUT') &&
+        selectedLoad.revision > lastConfirmed));
+
+  const lastConfirmedSnapshot = selectedLoad
+    ? lastConfirmedByLoad[selectedLoad.loadId]
+    : undefined;
 
   const emptyListText =
     activeTab === 'available' || activeTab === 'unclaimed'
@@ -277,12 +380,29 @@ export function DispatchView({
         { id: 'unclaimed', label: t('v2.tab.unclaimed') },
         { id: 'inTransit', label: t('v2.tab.inTransit') },
         { id: 'delivered', label: t('v2.tab.delivered') },
+        { id: 'unacknowledged', label: t('v2.tab.unacknowledged') },
+        { id: 'surplusDue', label: t('v2.tab.surplusDue') },
       ]
     : [
         { id: 'available', label: t('v2.tab.available') },
         { id: 'myTasks', label: t('v2.tab.myTasks', { count: myActiveCount }) },
         { id: 'completed', label: t('v2.tab.completed') },
       ];
+
+  const renderAckBadge = (load: Load) => {
+    if (isLoadUnacknowledged(load)) {
+      return <span className="v1-status-pill v1-status-pill--held">{t('v2.ack.awaiting')}</span>;
+    }
+    if (isLoadAcknowledged(load)) {
+      const timeStr = load.acknowledgedAt ? formatIstDateTime(load.acknowledgedAt, locale) : '—';
+      return (
+        <span className="v1-status-pill v1-status-pill--approved">
+          {t('v2.ack.confirmedAt', { time: timeStr })}
+        </span>
+      );
+    }
+    return <span className="muted">{t('v2.ack.notRevised')}</span>;
+  };
 
   return (
     <section className="v1-sheet-card" aria-labelledby="dispatch-heading">
@@ -291,18 +411,53 @@ export function DispatchView({
           <h2 id="dispatch-heading" className="v1-section-heading">
             {t('v1.nav.dispatch')}
           </h2>
-          <button
-            type="button"
-            className="v1-btn-secondary"
-            onClick={() => void refreshSnapshot()}
-          >
-            {t('v2.refreshTasksBtn')}
-          </button>
+          <div className="btn-row v2-no-print">
+            {selectedLoad && (
+              <button
+                type="button"
+                className="v1-btn-secondary"
+                onClick={() => window.print()}
+              >
+                {t('v2.print.btn')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="v1-btn-secondary"
+              onClick={() => void refreshSnapshot()}
+            >
+              {t('v2.refreshTasksBtn')}
+            </button>
+          </div>
         </div>
 
         <div className="sr-live" role="status" aria-live="polite">
           {localStatus ?? ''}
         </div>
+
+        {selectedLoad && (
+          <div className="v2-print-only">
+            <h3>{t('v2.print.title')}</h3>
+            <p>
+              <strong>{t('coord.siteLabel', { site: selectedLoad.site })}</strong> ·{' '}
+              {formatUnitsAndPacks(selectedLoad.units, resourceType, packSize, t)} (
+              {t('coord.revLabel', { rev: selectedLoad.revision })})
+            </p>
+            <p>
+              {t('v2.print.deliverReturn', {
+                deliver: selectedLoad.toDeliver,
+                ret: selectedLoad.toReturn,
+              })}
+            </p>
+            <p>
+              {t('v2.print.snapshotMeta', {
+                version: snapshot.version,
+                time: syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—',
+              })}
+            </p>
+            <p>{renderAckBadge(selectedLoad)}</p>
+          </div>
+        )}
 
         <div className="v2-tabs" role="tablist" aria-label={t('v1.nav.dispatch')}>
           {tabs.map((tab) => (
@@ -413,9 +568,34 @@ export function DispatchView({
                   )}
                 </div>
 
+                {/* Server-backed instruction acknowledgement status */}
+                {(isCoordinator || hasServerAck) && (
+                  <div className="v2-ack-row">{renderAckBadge(selectedLoad)}</div>
+                )}
+
                 {detailError && (
                   <div className="alert alert-error" role="alert">
                     {detailError}
+                  </div>
+                )}
+
+                {syncStatus.isStale && lastConfirmedSnapshot && (
+                  <div className="instruction-box instruction-warn" role="status">
+                    <div className="instruction-label">
+                      {t('v2.offline.lastConfirmed', {
+                        version: lastConfirmedSnapshot.version,
+                        time: formatIstTime(lastConfirmedSnapshot.timestampMs, locale),
+                      })}
+                    </div>
+                    <div className="instruction-main">
+                      {t('vol.deliverInstruction', {
+                        deliver: lastConfirmedSnapshot.toDeliver,
+                        site: lastConfirmedSnapshot.site,
+                      })}
+                      {lastConfirmedSnapshot.toReturn > 0
+                        ? t('vol.bringBackSuffix', { ret: lastConfirmedSnapshot.toReturn })
+                        : ''}
+                    </div>
                   </div>
                 )}
 
@@ -530,19 +710,30 @@ export function DispatchView({
                     <button
                       type="button"
                       className="v1-btn-secondary"
+                      disabled={syncStatus.writesBlocked || loadMutation.isPending}
                       onClick={() => {
-                        setConfirmedRev((prev) => ({
-                          ...prev,
-                          [selectedLoad.loadId]: selectedLoad.revision,
-                        }));
-                        setLocalStatus(
-                          t('vol.announcedConfirmed', {
-                            text: `${selectedLoad.site} rev ${selectedLoad.revision}`,
-                          }),
-                        );
+                        if (hasServerAck) {
+                          loadMutation.mutate({
+                            loadId: selectedLoad.loadId,
+                            action: 'acknowledge',
+                            revision: selectedLoad.revision,
+                          });
+                        } else {
+                          setConfirmedRev((prev) => ({
+                            ...prev,
+                            [selectedLoad.loadId]: selectedLoad.revision,
+                          }));
+                          setLocalStatus(
+                            t('vol.announcedConfirmed', {
+                              text: `${selectedLoad.site} rev ${selectedLoad.revision}`,
+                            }),
+                          );
+                        }
                       }}
                     >
-                      {t('vol.confirmUpdatedBtn')}
+                      {loadMutation.isPending && hasServerAck
+                        ? t('v2.ack.confirmingBtn')
+                        : t('vol.confirmUpdatedBtn')}
                     </button>
                   </div>
                 )}
@@ -606,7 +797,11 @@ export function DispatchView({
                       <button
                         type="button"
                         className="v1-btn-primary-lg"
-                        disabled={syncStatus.writesBlocked || loadMutation.isPending}
+                        disabled={
+                          syncStatus.writesBlocked ||
+                          loadMutation.isPending ||
+                          isAwaitingServerAck
+                        }
                         onClick={() =>
                           loadMutation.mutate({
                             loadId: selectedLoad.loadId,
@@ -621,6 +816,16 @@ export function DispatchView({
                       </button>
                     )}
                   </div>
+                )}
+
+                {isServerAcknowledged && (
+                  <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                    {t('v2.ack.confirmedAt', {
+                      time: selectedLoad.acknowledgedAt
+                        ? formatIstDateTime(selectedLoad.acknowledgedAt, locale)
+                        : '—',
+                    })}
+                  </p>
                 )}
               </>
             )}
@@ -667,6 +872,7 @@ export function DispatchView({
             pendingDialog === 'pickup' ? t('vol.pickingUpBtn') : t('vol.deliveringBtn')
           }
           isPending={loadMutation.isPending}
+          isDisabled={syncStatus.writesBlocked}
           errorText={dialogError}
           onBack={() => {
             setPendingDialog(null);

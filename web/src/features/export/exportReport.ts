@@ -43,6 +43,7 @@ const VALID_EVENT_KINDS = new Set<EventKind>([
   'PICKUP',
   'DELIVER',
   'RETURN',
+  'ACK_INSTRUCTION',
 ]);
 const FORMULA_PREFIX_CHARS = new Set(['=', '+', '-', '@']);
 

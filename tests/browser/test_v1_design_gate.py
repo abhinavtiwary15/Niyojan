@@ -6,15 +6,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import pytest
 
-SCREENSHOT_DIR = Path(
-    r"C:\Users\abhin\.gemini\antigravity\brain\b0f8467d-dd93-49ca-87d3-8bee0ed4ef94\screenshots\v1"
-)
-
-
 @pytest.mark.browser
-def test_v1_release_gate_design_flow_and_screenshots(live_servers: str) -> None:
+def test_v1_release_gate_design_flow_and_screenshots(live_servers: str, tmp_path: Path) -> None:
     base_url = live_servers
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -44,13 +38,13 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str) -> None:
             assert coord.get_by_role("button", name="Approve proposal").count() == 0
 
             # 2. Capture v1-held-1440.png at 1440x900
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-held-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-held-1440.png"), full_page=True)
 
             # 3. Click Preview allocation -> Insufficient stock (Short by 5) -> capture v1-insufficient-1440.png
             coord.get_by_role("button", name="Preview allocation").click()
             coord.get_by_text("Insufficient stock").wait_for(timeout=10000)
             coord.get_by_text("Short by 5.").wait_for()
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-insufficient-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-insufficient-1440.png"), full_page=True)
 
             # 4. Edit Site A to 8 using keyboard-only interaction + test invalid input "abc"
             edit_a_btn = coord.get_by_role("button", name="Edit need for Site A")
@@ -77,15 +71,15 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str) -> None:
             coord.get_by_text("−12").wait_for()
             coord.get_by_text("+15").wait_for()
 
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-pending-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-pending-1440.png"), full_page=True)
 
             coord.set_viewport_size({"width": 1280, "height": 720})
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-pending-1280.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-pending-1280.png"), full_page=True)
 
             coord.set_viewport_size({"width": 360, "height": 780})
             overflow = coord.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             assert not overflow, "Horizontal overflow detected at 360x780 in V1 pending state"
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-pending-360.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-pending-360.png"), full_page=True)
 
             coord.set_viewport_size({"width": 1440, "height": 900})
 
@@ -119,7 +113,7 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str) -> None:
             coord.get_by_role("button", name="Approve allocation").click()
             coord.get_by_text("Stale proposal").first.wait_for(timeout=10000)
             coord.get_by_text("No allocation movements recorded yet").wait_for()
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-stale-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-stale-1440.png"), full_page=True)
 
             # 8. Restore Site A to 8, refresh preview, and approve once (testing double-click / single commit)
             coord.get_by_role("button", name="Edit need for Site A").click()
@@ -146,7 +140,7 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str) -> None:
             coord.get_by_text("23 reserved · 0 in transit · 0 delivered · 7 available = 30").wait_for(timeout=10000)
             coord.locator(".v1-ledger-group").first.wait_for(timeout=10000)
             assert coord.locator(".v1-ledger-group").count() == 1
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v1-approved-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v1-approved-1440.png"), full_page=True)
         finally:
             if coord2_ctx is not None:
                 coord2_ctx.close()

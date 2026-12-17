@@ -7,15 +7,9 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 import pytest
 
-SCREENSHOT_DIR = Path(
-    r"C:\Users\abhin\.gemini\antigravity\brain\b0f8467d-dd93-49ca-87d3-8bee0ed4ef94\screenshots\v2"
-)
-
-
 @pytest.mark.browser
-def test_v2_dispatch_gate_and_screenshots(live_servers: str) -> None:
+def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> None:
     base_url = live_servers
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -55,7 +49,7 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str) -> None:
             coord.get_by_role("tab", name="Unclaimed").wait_for()
             coord.get_by_role("tab", name="In transit").wait_for()
             coord.get_by_role("tab", name="Delivered").wait_for()
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v2-queue-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v2-queue-1440.png"), full_page=True)
 
             # 2. Open V1 and V2 contexts -> V1 claims Site B (15), V2 hits stale conflict
             v1_token = v1_url.split("&token=", 1)[1]
@@ -93,7 +87,7 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str) -> None:
                 has_text="This task has changed. Review the latest assignment."
             ).wait_for(timeout=10000)
             assert v2.get_by_role("button", name="Claim task").count() == 0
-            v1.screenshot(path=str(SCREENSHOT_DIR / "v2-claimed-1440.png"), full_page=True)
+            v1.screenshot(path=str(tmp_path / "v2-claimed-1440.png"), full_page=True)
 
             # 3. Using keyboard, V1 confirms pickup -> In transit
             pickup_btn = v1.get_by_role("button", name="Confirm pickup")
@@ -106,7 +100,7 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str) -> None:
             confirm_pickup.focus()
             confirm_pickup.press("Enter")
             v1.get_by_role("button", name="Confirm delivery").wait_for(timeout=10000)
-            v1.screenshot(path=str(SCREENSHOT_DIR / "v2-in-transit-1440.png"), full_page=True)
+            v1.screenshot(path=str(tmp_path / "v2-in-transit-1440.png"), full_page=True)
 
             # 4. Using keyboard, V1 confirms delivery -> Delivered in Completed
             deliver_btn = v1.get_by_role("button", name="Confirm delivery")
@@ -121,7 +115,7 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str) -> None:
 
             v1.get_by_role("tab", name="Completed").click()
             v1.locator("tr.v2-queue-row").filter(has_text="Site B").first.wait_for(timeout=10000)
-            v1.screenshot(path=str(SCREENSHOT_DIR / "v2-completed-1440.png"), full_page=True)
+            v1.screenshot(path=str(tmp_path / "v2-completed-1440.png"), full_page=True)
 
             # 5. Coordinator sees 8 reserved, 0 in transit, 15 delivered, 7 available = 30
             coord.get_by_role("link", name="Allocation").click()

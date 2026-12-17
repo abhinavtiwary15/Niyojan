@@ -7,15 +7,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import pytest
 
-SCREENSHOT_DIR = Path(
-    r"C:\Users\abhin\.gemini\antigravity\brain\b0f8467d-dd93-49ca-87d3-8bee0ed4ef94\screenshots\v3"
-)
-
-
 @pytest.mark.browser
-def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str) -> None:
+def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, tmp_path: Path) -> None:
     base_url = live_servers
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -38,7 +32,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str) -
             coord.get_by_role("button", name="Approve allocation").click()
             coord.get_by_text("Allocation approved").first.wait_for(timeout=10000)
             coord.get_by_text("35 reserved · 0 in transit · 0 delivered · 5 available = 40").wait_for(timeout=10000)
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v3-kits-approved-1440.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v3-kits-approved-1440.png"), full_page=True)
 
             # Verify hygiene_kits JSON export includes resourceType & packSize
             with coord.expect_download() as dl_json_info:
@@ -78,7 +72,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str) -
             coord.set_viewport_size({"width": 360, "height": 780})
             overflow = coord.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             assert not overflow, "Horizontal overflow detected at 360x780 in Hindi V3 kits view"
-            coord.screenshot(path=str(SCREENSHOT_DIR / "v3-kits-hindi-360.png"), full_page=True)
+            coord.screenshot(path=str(tmp_path / "v3-kits-hindi-360.png"), full_page=True)
 
             # 4. Pack blocker test in fresh context: custom hygiene_kits round with need=16, min=16
             coord2_ctx = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -98,7 +92,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str) -
                 coord2.get_by_role("button", name="Preview allocation").click()
                 coord2.get_by_text("Pack size prevents allocation").first.wait_for(timeout=10000)
                 coord2.get_by_text("16 kits cannot be supplied in whole packs of 5.").first.wait_for()
-                coord2.screenshot(path=str(SCREENSHOT_DIR / "v3-pack-blocker-1440.png"), full_page=True)
+                coord2.screenshot(path=str(tmp_path / "v3-pack-blocker-1440.png"), full_page=True)
             finally:
                 coord2_ctx.close()
         finally:

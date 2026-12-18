@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import type { SiteState } from '../../api/types';
 import { useLocale } from '../../i18n/locale';
 
@@ -13,7 +14,10 @@ interface StockComparisonBarProps {
   sites: SiteState[];
   reservedBySite: Map<string, number>;
   available: number;
+  inTransit: number;
+  delivered: number;
   projected?: boolean;
+  showFlow?: boolean;
 }
 
 export function StockComparisonBar({
@@ -22,7 +26,10 @@ export function StockComparisonBar({
   sites,
   reservedBySite,
   available,
+  inTransit,
+  delivered,
   projected = false,
+  showFlow = false,
 }: StockComparisonBarProps) {
   const { t } = useLocale();
 
@@ -44,6 +51,22 @@ export function StockComparisonBar({
   return (
     <div className={projected ? 'v1-bar-region v1-bar-region--projected' : 'v1-bar-region'}>
       <p className="v1-bar-region-label">{label}</p>
+      {showFlow && (
+        <ol className="stock-flow" aria-label={t('stock.flow')}>
+          {([
+            ['coord.received', totalReceived],
+            ['coord.available', available],
+            ['coord.reserved', aUnits + bUnits + otherUnits],
+            ['coord.inTransit', inTransit],
+            ['coord.delivered', delivered],
+          ] as const).map(([key, count], index) => (
+            <li key={key}>
+              <div><strong>{count}</strong><span>{t(key)}</span></div>
+              {index < 4 && <ArrowRight size={14} aria-hidden="true" />}
+            </li>
+          ))}
+        </ol>
+      )}
 
       {totalReceived <= 0 ? (
         <p className="muted" style={{ margin: 0 }}>
@@ -69,6 +92,12 @@ export function StockComparisonBar({
                 className="v1-bar-seg v1-bar-seg--other"
                 style={{ width: pct(otherUnits) }}
               />
+            )}
+            {inTransit > 0 && (
+              <div className="v1-bar-seg v1-bar-seg--transit" style={{ width: pct(inTransit) }} />
+            )}
+            {delivered > 0 && (
+              <div className="v1-bar-seg v1-bar-seg--delivered" style={{ width: pct(delivered) }} />
             )}
             {available > 0 && (
               <div
@@ -103,6 +132,14 @@ export function StockComparisonBar({
                 </span>
               </span>
             )}
+            <span className="v1-bar-legend-item">
+              <span className="v1-legend-swatch v1-legend-swatch--transit" aria-hidden="true" />
+              <span>{t('coord.inTransit')} <strong>{inTransit}</strong></span>
+            </span>
+            <span className="v1-bar-legend-item">
+              <span className="v1-legend-swatch v1-legend-swatch--delivered" aria-hidden="true" />
+              <span>{t('coord.delivered')} <strong>{delivered}</strong></span>
+            </span>
             <span className="v1-bar-legend-item">
               <span className="v1-legend-swatch v1-legend-swatch--available" aria-hidden="true" />
               <span>

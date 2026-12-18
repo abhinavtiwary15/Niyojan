@@ -1,9 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { SiteState } from '../../api/types';
 import { useLocale } from '../../i18n/locale';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import type { ResourceKind } from '../../ui/format';
 
 interface EditNeedSheetProps {
+  visible: boolean;
   site: SiteState;
   reservedNow: number;
   resource?: ResourceKind;
@@ -17,6 +21,7 @@ interface EditNeedSheetProps {
 const WHOLE_NUMBER_RE = /^\d+$/;
 
 export function EditNeedSheet({
+  visible,
   site,
   reservedNow,
   resource = 'blankets',
@@ -27,7 +32,6 @@ export function EditNeedSheet({
   onSave,
 }: EditNeedSheetProps) {
   const { t } = useLocale();
-  const titleId = useId();
   const inputId = useId();
   const helperId = useId();
   const errorId = useId();
@@ -42,26 +46,6 @@ export function EditNeedSheet({
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSaving) {
-        e.preventDefault();
-        if (isDirty && !confirmDiscard) {
-          setConfirmDiscard(true);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmDiscard, isDirty, isSaving, onClose]);
 
   const handleRequestClose = () => {
     if (isSaving) return;
@@ -94,24 +78,24 @@ export function EditNeedSheet({
   const describedBy = [helperId, fieldError ? errorId : null].filter(Boolean).join(' ');
 
   return (
-    <div
-      className="v1-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleRequestClose();
-      }}
-    >
-      <section
+    <Sheet open={visible} onOpenChange={(open) => {
+      if (!open) handleRequestClose();
+    }}>
+      <SheetContent
         className="v1-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
+        showCloseButton={false}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }}
+        onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <div>
-          <h2 id={titleId} className="v1-overlay-title">
-            {t('v1.edit.title')}
-          </h2>
-          <p className="v1-decision-body">{t('coord.siteLabel', { site: site.site })}</p>
+          <SheetTitle className="v1-overlay-title">{t('v1.edit.title')}</SheetTitle>
+          <SheetDescription className="v1-decision-body">
+            {t('coord.siteLabel', { site: site.site })}
+          </SheetDescription>
         </div>
 
         <div className="v1-sheet-meta">
@@ -155,52 +139,50 @@ export function EditNeedSheet({
           )}
 
           {serverError && (
-            <div className="alert alert-error" role="alert">
-              {serverError}
-            </div>
+            <Alert variant="destructive" className="alert alert-error">{serverError}</Alert>
           )}
 
           {confirmDiscard && (
-            <div className="alert alert-warn" role="alert">
+            <Alert className="alert alert-warn">
               <span>{t('v1.edit.unsavedPrompt')}</span>
               <div className="btn-row" style={{ marginTop: 8 }}>
-                <button
+                <Button
                   type="button"
                   className="v1-btn-secondary"
                   onClick={onClose}
                 >
                   {t('v1.edit.discardBtn')}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   className="v1-btn-secondary"
                   onClick={() => setConfirmDiscard(false)}
                 >
                   {t('v1.edit.keepEditingBtn')}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Alert>
           )}
 
-          <div className="v1-overlay-footer" style={{ marginTop: 16 }}>
-            <button
+          <div className="v1-overlay-footer">
+            <Button
               type="button"
               className="v1-btn-secondary"
               onClick={handleRequestClose}
               disabled={isSaving}
             >
               {t('coord.cancelBtn')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               className="v1-btn-primary-lg"
               disabled={isSaving}
             >
               {isSaving ? t('v1.edit.savingBtn') : t('v1.edit.saveBtn')}
-            </button>
+            </Button>
           </div>
         </form>
-      </section>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }

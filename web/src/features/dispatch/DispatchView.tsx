@@ -1,3 +1,8 @@
+import { WorkspaceBack } from '../../ui/WorkspaceBack';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TabSession } from '../../api/auth';
@@ -17,6 +22,7 @@ import {
   formatUnitsAndPacks,
   type ResourceKind,
 } from '../../ui/format';
+import { isHandoffLoad, type OfflineHandoff } from '../volunteer/useOfflineHandoff';
 import { DispatchConfirmDialog } from './DispatchConfirmDialog';
 
 type CoordinatorTab =
@@ -31,13 +37,17 @@ type DispatchTab = CoordinatorTab | VolunteerTab;
 type LoadActionKind = 'claim' | 'pickup' | 'deliver' | 'return' | 'acknowledge';
 
 interface DispatchViewProps {
+  visible?: boolean;
   session: TabSession;
   snapshot: Snapshot;
   syncStatus: SyncStatus;
   onAnnouncement?: (msg: string) => void;
+  offlineHandoff?: OfflineHandoff;
 }
 
 interface LastConfirmedInstruction {
+  instructionRevision?: number;
+  previous?: Pick<Load, 'toDeliver' | 'toReturn'>;
   site: string;
   version: number;
   timestampMs: number;
@@ -77,7 +87,7 @@ function readInitialDispatchQuery(isCoordinator: boolean): {
   return { tab, task: rawTask || null };
 }
 
-function syncDispatchQueryParams(tab: DispatchTab, taskId: string | null): void {
+function syncDispatchQueryParams(tab: DispatchTab, taskId: string | null, push = false): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   url.searchParams.set('view', 'dispatch');
@@ -87,7 +97,9 @@ function syncDispatchQueryParams(tab: DispatchTab, taskId: string | null): void 
   } else {
     url.searchParams.delete('task');
   }
-  window.history.replaceState(null, '', url.toString());
+  if (url.href === location.href) return;
+  if (push) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
 }
 
 function isLoadUnacknowledged(load: Load): boolean {
@@ -107,10 +119,12 @@ function isLoadAcknowledged(load: Load): boolean {
 }
 
 export function DispatchView({
+  visible = true,
   session,
   snapshot,
   syncStatus,
   onAnnouncement,
+  offlineHandoff,
 }: DispatchViewProps) {
   const { locale, t } = useLocale();
   const queryClient = useQueryClient();
@@ -123,8 +137,10 @@ export function DispatchView({
     typeof snapMeta.packSize === 'number' && snapMeta.packSize > 1 ? snapMeta.packSize : 1;
 
   const initial = useMemo(() => readInitialDispatchQuery(isCoordinator), [isCoordinator]);
-  const [activeTab, setActiveTab] = useState<DispatchTab>(initial.tab);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initial.task);
+  const savedTask = offlineHandoff?.card?.loadId;
+  const [activeTab, setActiveTab] = useState<DispatchTab>(savedTask && !initial.task ? 'myTasks' : initial.tab);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initial.task ?? savedTask ?? null);
+  const [handoffSaveFailed, setHandoffSaveFailed] = useState(false);
   const [pendingDialog, setPendingDialog] = useState<'pickup' | 'deliver' | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -159,6 +175,11 @@ export function DispatchView({
         const existing = next[load.loadId];
         if (!existing || existing.version !== snapshot.version) {
           next[load.loadId] = {
+            instructionRevision: load.instructionRevision,
+            previous: existing?.status === 'OUT' && load.status === 'OUT'
+              && existing.instructionRevision !== load.instructionRevision
+              ? { toDeliver: existing.toDeliver, toReturn: existing.toReturn }
+              : existing?.previous,
             site: load.site,
             version: snapshot.version,
             timestampMs: syncStatus.lastRefreshMs ?? Date.now(),
@@ -175,9 +196,22 @@ export function DispatchView({
   }, [snapshot.loads, snapshot.version, syncStatus.isStale, syncStatus.lastRefreshMs]);
 
   useEffect(() => {
-    syncDispatchQueryParams(activeTab, selectedTaskId);
-  }, [activeTab, selectedTaskId]);
+    if (visible) syncDispatchQueryParams(activeTab, selectedTaskId);
+  }, [activeTab, selectedTaskId, visible]);
 
+  useEffect(() => {
+    const onPop = () => {
+      if (isCoordinator && new URLSearchParams(location.search).get('view') !== 'dispatch') return;
+      const route = readInitialDispatchQuery(isCoordinator);
+      setActiveTab(route.tab);
+      setSelectedTaskId(route.task);
+      setDetailError(null);
+    };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, [isCoordinator]);
+
+  const queueRef = useRef<HTMLDivElement>(null);
   const actionKeyRef = useRef<
     Record<string, { action: LoadActionKind; revision: number; key: string }>
   >({});
@@ -391,36 +425,27 @@ export function DispatchView({
 
   const renderAckBadge = (load: Load) => {
     if (isLoadUnacknowledged(load)) {
-      return <span className="v1-status-pill v1-status-pill--held">{t('v2.ack.awaiting')}</span>;
+      return <Badge className="v1-status-pill v1-status-pill--held">{t('v2.ack.awaiting')}</Badge>;
     }
     if (isLoadAcknowledged(load)) {
       const timeStr = load.acknowledgedAt ? formatIstDateTime(load.acknowledgedAt, locale) : '—';
       return (
-        <span className="v1-status-pill v1-status-pill--approved">
+        <Badge className="v1-status-pill v1-status-pill--approved">
           {t('v2.ack.confirmedAt', { time: timeStr })}
-        </span>
+        </Badge>
       );
     }
     return <span className="muted">{t('v2.ack.notRevised')}</span>;
   };
 
   return (
-    <section className="v1-sheet-card" aria-labelledby="dispatch-heading">
+    <section className="v1-sheet-card dispatch-panel" data-volunteer={!isCoordinator} aria-labelledby="dispatch-heading">
       <div className="v1-section">
         <div className="v1-section-head">
           <h2 id="dispatch-heading" className="v1-section-heading">
             {t('v1.nav.dispatch')}
           </h2>
           <div className="btn-row v2-no-print">
-            {selectedLoad && (
-              <button
-                type="button"
-                className="v1-btn-secondary"
-                onClick={() => window.print()}
-              >
-                {t('v2.print.btn')}
-              </button>
-            )}
             <button
               type="button"
               className="v1-btn-secondary"
@@ -459,27 +484,27 @@ export function DispatchView({
           </div>
         )}
 
-        <div className="v2-tabs" role="tablist" aria-label={t('v1.nav.dispatch')}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`v2-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setDetailError(null);
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="v2-dispatch-split">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            const tab = tabs.find((candidate) => candidate.id === value);
+            if (!tab) return;
+            syncDispatchQueryParams(tab.id, null, true);
+            setActiveTab(tab.id);
+            setSelectedTaskId(null);
+            setDetailError(null);
+          }}
+        >
+          <TabsList className="v2-tabs" aria-label={t('v1.nav.dispatch')}>
+            {tabs.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id} className="v2-tab-btn">
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={activeTab} className="v2-dispatch-split">
           {/* Left 58%: Queue Table */}
-          <div className="v2-queue-col">
+          <div className="v2-queue-col" tabIndex={-1} ref={queueRef}>
             {filteredLoads.length === 0 ? (
               <div className="v2-empty-state">
                 <p className="muted" style={{ margin: 0 }}>
@@ -494,29 +519,30 @@ export function DispatchView({
                 </button>
               </div>
             ) : (
-              <table className="v2-queue-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('v2.col.destination')}</th>
-                    <th scope="col">{t('v2.col.load')}</th>
-                    <th scope="col">{t('v2.col.status')}</th>
-                    {isCoordinator && <th scope="col">{t('v2.col.assignee')}</th>}
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="v2-queue-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('v2.col.destination')}</TableHead>
+                    <TableHead scope="col">{t('v2.col.load')}</TableHead>
+                    <TableHead scope="col">{t('v2.col.status')}</TableHead>
+                    {isCoordinator && <TableHead scope="col">{t('v2.col.assignee')}</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {filteredLoads.map((load) => {
                     const isSelected = selectedLoad?.loadId === load.loadId;
                     return (
-                      <tr
+                      <TableRow
                         key={load.loadId}
                         className={`v2-queue-row ${isSelected ? 'selected' : ''}`}
                       >
-                        <td>
+                        <TableCell>
                           <button
                             type="button"
                             className="v2-queue-row-btn"
                             aria-current={isSelected ? 'true' : undefined}
                             onClick={() => {
+                              syncDispatchQueryParams(activeTab, load.loadId, true);
                               setSelectedTaskId(load.loadId);
                               setDetailError(null);
                             }}
@@ -524,27 +550,27 @@ export function DispatchView({
                             <span className="v2-selected-marker" aria-hidden="true" />
                             <strong>{t('coord.siteLabel', { site: load.site })}</strong>
                           </button>
-                        </td>
-                        <td className="v2-queue-cell tabular-nums">
+                        </TableCell>
+                        <TableCell className="v2-queue-cell tabular-nums">
                           {formatUnitsAndPacks(load.units, resourceType, packSize, t)}
-                        </td>
-                        <td className="v2-queue-cell">
+                        </TableCell>
+                        <TableCell className="v2-queue-cell">
                           <span className={`badge status-${load.status.toLowerCase()}`}>
                             {formatLoadStatus(load.status, t)}
                           </span>
-                        </td>
+                        </TableCell>
                         {isCoordinator && (
-                          <td className="v2-queue-cell">
+                          <TableCell className="v2-queue-cell">
                             {load.owner === 'none'
                               ? t('coord.unclaimed')
                               : load.owner.toUpperCase()}
-                          </td>
+                          </TableCell>
                         )}
-                      </tr>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </div>
 
@@ -556,8 +582,13 @@ export function DispatchView({
               </p>
             ) : (
               <>
-                <div>
-                  <h3 className="v1-decision-headline" style={{ marginBottom: 4 }}>
+                {!isCoordinator && <WorkspaceBack assignments onBack={() => {
+                  syncDispatchQueryParams(activeTab, null, true);
+                  setSelectedTaskId(null);
+                  requestAnimationFrame(() => queueRef.current?.focus());
+                }} />}
+                <div className="dispatch-detail-heading" data-status={selectedLoad.status}>
+                  <h3 className="v1-decision-headline">
                     {t('coord.siteLabel', { site: selectedLoad.site })} ·{' '}
                     {formatUnitsAndPacks(selectedLoad.units, resourceType, packSize, t)}
                   </h3>
@@ -574,9 +605,7 @@ export function DispatchView({
                 )}
 
                 {detailError && (
-                  <div className="alert alert-error" role="alert">
-                    {detailError}
-                  </div>
+                  <Alert className="alert alert-error" role="alert">{detailError}</Alert>
                 )}
 
                 {syncStatus.isStale && lastConfirmedSnapshot && (
@@ -599,74 +628,29 @@ export function DispatchView({
                   </div>
                 )}
 
-                <ul className="v2-checklist">
-                  <li
-                    className={`v2-checklist-item ${
-                      selectedLoad.owner !== 'none' ? 'done' : 'current'
-                    }`}
-                  >
-                    <span aria-hidden="true">{selectedLoad.owner !== 'none' ? '✓' : '○'}</span>
-                    <span>
-                      {selectedLoad.owner === 'none'
-                        ? t('coord.unclaimed')
-                        : selectedLoad.owner === actor
-                          ? t('v2.step.claimedByYou')
-                          : t('v2.step.claimedByOther', {
-                              owner: selectedLoad.owner.toUpperCase(),
-                            })}
-                    </span>
-                  </li>
-                  <li
-                    className={`v2-checklist-item ${
-                      selectedLoad.status === 'OUT' ||
-                      selectedLoad.status === 'RETURN_DUE' ||
-                      selectedLoad.status === 'CLOSED'
-                        ? 'done'
-                        : selectedLoad.status === 'CLAIMED'
-                          ? 'current'
-                          : ''
-                    }`}
-                  >
-                    <span aria-hidden="true">
-                      {selectedLoad.status === 'OUT' ||
-                      selectedLoad.status === 'RETURN_DUE' ||
-                      selectedLoad.status === 'CLOSED'
-                        ? '✓'
-                        : '○'}
-                    </span>
-                    <span>
-                      {selectedLoad.status === 'OUT' ||
-                      selectedLoad.status === 'RETURN_DUE' ||
-                      selectedLoad.status === 'CLOSED'
-                        ? t('v2.step.pickupDone')
-                        : t('v2.step.pickupPending')}
-                    </span>
-                  </li>
-                  <li
-                    className={`v2-checklist-item ${
-                      selectedLoad.status === 'CLOSED'
-                        ? 'done'
-                        : selectedLoad.status === 'OUT' || selectedLoad.status === 'RETURN_DUE'
-                          ? 'current'
-                          : ''
-                    }`}
-                  >
-                    <span aria-hidden="true">
-                      {selectedLoad.status === 'CLOSED' ? '✓' : '○'}
-                    </span>
-                    <span>
-                      {selectedLoad.status === 'CLOSED'
-                        ? t('v2.step.deliveryDone')
-                        : selectedLoad.status === 'RETURN_DUE'
-                          ? t('v2.step.returnDue', { ret: selectedLoad.toReturn })
-                          : t('v2.step.deliveryPending')}
-                    </span>
-                  </li>
-                </ul>
-
-                {selectedLoad.status === 'OUT' && (
+                {selectedLoad.status === 'OUT' && !(syncStatus.isStale && lastConfirmedSnapshot) && (
                   <div className="instruction-box">
-                    <div className="instruction-label">{t('vol.currentInstruction')}</div>
+                    <div className="instruction-label">{t('vol.currentInstruction')} · v{snapshot.version}</div>
+                    {selectedLoad.toReturn > 0 && (
+                      <dl className="instruction-comparison" data-updated={instructionNeedsAck} key={selectedLoad.instructionRevision}>
+                        {(['toDeliver', 'toReturn'] as const).map(field => {
+                          const previous = lastConfirmedSnapshot?.instructionRevision === selectedLoad.instructionRevision
+                            ? lastConfirmedSnapshot?.previous?.[field] : undefined;
+                          return (
+                            <div key={field}>
+                              <dt>{t(field === 'toDeliver' ? 'handoff.deliver' : 'handoff.return')}</dt>
+                              <dd>
+                                <strong>{selectedLoad[field]}</strong>{' '}
+                                {formatUnitWord(resourceType, selectedLoad[field], t)}
+                                {previous != null && previous !== selectedLoad[field] && (
+                                  <small>{t('vol.previousQuantity', { count: previous })}</small>
+                                )}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    )}
                     <div className="instruction-main">
                       {t('vol.deliverInstruction', {
                         deliver: selectedLoad.toDeliver,
@@ -675,15 +659,6 @@ export function DispatchView({
                       {selectedLoad.toReturn > 0
                         ? t('vol.bringBackSuffix', { ret: selectedLoad.toReturn })
                         : ''}
-                    </div>
-                  </div>
-                )}
-
-                {selectedLoad.status === 'RETURN_DUE' && (
-                  <div className="instruction-box instruction-warn">
-                    <div className="instruction-label">{t('vol.surplusReturnLabel')}</div>
-                    <div className="instruction-main">
-                      {t('vol.stillWithYou', { count: selectedLoad.toReturn })}
                     </div>
                   </div>
                 )}
@@ -709,7 +684,7 @@ export function DispatchView({
                     </p>
                     <button
                       type="button"
-                      className="v1-btn-secondary"
+                      className="v1-btn-primary-lg"
                       disabled={syncStatus.writesBlocked || loadMutation.isPending}
                       onClick={() => {
                         if (hasServerAck) {
@@ -735,6 +710,15 @@ export function DispatchView({
                         ? t('v2.ack.confirmingBtn')
                         : t('vol.confirmUpdatedBtn')}
                     </button>
+                  </div>
+                )}
+
+                {selectedLoad.status === 'RETURN_DUE' && (
+                  <div className="instruction-box instruction-warn">
+                    <div className="instruction-label">{t('vol.surplusReturnLabel')}</div>
+                    <div className="instruction-main">
+                      {t('vol.stillWithYou', { count: selectedLoad.toReturn })}
+                    </div>
                   </div>
                 )}
 
@@ -818,6 +802,95 @@ export function DispatchView({
                   </div>
                 )}
 
+                <ul className="v2-checklist">
+                  <li
+                    className={`v2-checklist-item ${
+                      selectedLoad.owner !== 'none' ? 'done' : 'current'
+                    }`}
+                  >
+                    <span aria-hidden="true">{selectedLoad.owner !== 'none' ? '✓' : '○'}</span>
+                    <span>
+                      {selectedLoad.owner === 'none'
+                        ? t('coord.unclaimed')
+                        : selectedLoad.owner === actor
+                          ? t('v2.step.claimedByYou')
+                          : t('v2.step.claimedByOther', {
+                              owner: selectedLoad.owner.toUpperCase(),
+                            })}
+                    </span>
+                  </li>
+                  <li
+                    className={`v2-checklist-item ${
+                      selectedLoad.status === 'OUT' ||
+                      selectedLoad.status === 'RETURN_DUE' ||
+                      selectedLoad.status === 'CLOSED'
+                        ? 'done'
+                        : selectedLoad.status === 'CLAIMED'
+                          ? 'current'
+                          : ''
+                    }`}
+                  >
+                    <span aria-hidden="true">
+                      {selectedLoad.status === 'OUT' ||
+                      selectedLoad.status === 'RETURN_DUE' ||
+                      selectedLoad.status === 'CLOSED'
+                        ? '✓'
+                        : '○'}
+                    </span>
+                    <span>
+                      {selectedLoad.status === 'OUT' ||
+                      selectedLoad.status === 'RETURN_DUE' ||
+                      selectedLoad.status === 'CLOSED'
+                        ? t('v2.step.pickupDone')
+                        : t('v2.step.pickupPending')}
+                    </span>
+                  </li>
+                  <li
+                    className={`v2-checklist-item ${
+                      selectedLoad.status === 'CLOSED'
+                        ? 'done'
+                        : selectedLoad.status === 'OUT' || selectedLoad.status === 'RETURN_DUE'
+                          ? 'current'
+                          : ''
+                    }`}
+                  >
+                    <span aria-hidden="true">
+                      {selectedLoad.status === 'CLOSED' ? '✓' : '○'}
+                    </span>
+                    <span>
+                      {selectedLoad.status === 'CLOSED'
+                        ? t('v2.step.deliveryDone')
+                        : selectedLoad.status === 'RETURN_DUE'
+                          ? t('v2.step.returnDue', { ret: selectedLoad.toReturn })
+                          : t('v2.step.deliveryPending')}
+                    </span>
+                  </li>
+                </ul>
+
+                {offlineHandoff &&
+                  isHandoffLoad(selectedLoad, actor) &&
+                  (offlineHandoff.canSave || offlineHandoff.card?.loadId === selectedLoad.loadId) && (
+                  <div className="v2-handoff-save">
+                    {offlineHandoff.card?.loadId === selectedLoad.loadId ? (
+                      <>
+                        <p className="muted" role="status">{t('handoff.saved')}</p>
+                        <button type="button" className="v1-btn-secondary" onClick={offlineHandoff.forget}>
+                          {t('handoff.forget')}
+                        </button>
+                      </>
+                    ) : offlineHandoff.canSave && (
+                      <button
+                        type="button"
+                        className="v1-btn-secondary"
+                        onClick={() => setHandoffSaveFailed(!offlineHandoff.save(selectedLoad))}
+                      >
+                        {t('handoff.save')}
+                      </button>
+                    )}
+                    {handoffSaveFailed && <p role="alert">{t('handoff.saveFailed')}</p>}
+                  </div>
+                )}
+
                 {isServerAcknowledged && (
                   <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                     {t('v2.ack.confirmedAt', {
@@ -830,10 +903,22 @@ export function DispatchView({
               </>
             )}
           </div>
+          </TabsContent>
+        </Tabs>
+        <div className="btn-row v2-no-print">
+            {selectedLoad && (
+              <button
+                type="button"
+                className="v1-btn-secondary"
+                onClick={() => window.print()}
+              >
+                {t('v2.print.btn')}
+              </button>
+            )}
         </div>
       </div>
 
-      {pendingDialog && selectedLoad && (
+      {visible && pendingDialog && selectedLoad && (
         <DispatchConfirmDialog
           title={
             pendingDialog === 'pickup'

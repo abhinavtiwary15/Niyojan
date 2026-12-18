@@ -45,7 +45,7 @@ def invoke_http(
     return resp["statusCode"], parsed
 
 
-def create_demo_round(handler: Any) -> tuple[str, dict[str, str]]:
+def create_demo_round(handler: Any, *, mode: str = "demo") -> tuple[str, dict[str, str]]:
     round_id = str(uuid.uuid4())
     tokens = {
         "coordinator": f"coord-{uuid.uuid4()}",
@@ -59,7 +59,7 @@ def create_demo_round(handler: Any) -> tuple[str, dict[str, str]]:
         {
             "roundId": round_id,
             "tokenHashes": {k: sha256_hex(v) for k, v in tokens.items()},
-            "initial": {"mode": "demo"},
+            "initial": {"mode": mode},
         },
     )
     assert status == 201

@@ -32,6 +32,21 @@ const CRITICAL_VOLUNTEER_AND_ERROR_KEYS: readonly MessageKey[] = [
   'err.ALREADY_CLAIMED',
   'err.FORBIDDEN',
   'sync.block.offline',
+  'handoff.title',
+  'handoff.offline',
+  'handoff.reconnecting',
+  'handoff.pickup',
+  'handoff.deliver',
+  'handoff.return',
+  'handoff.save',
+  'handoff.forget',
+  'handoff.saved',
+  'handoff.unavailable',
+  'handoff.unavailableHelp',
+  'handoff.saveFailed',
+  'v2.offline.lastConfirmed',
+  'v3.unit.blanket.other',
+  'v3.unit.kit.other',
   'export.jsonBtn',
   'export.csvBtn',
 ];
@@ -39,12 +54,16 @@ const CRITICAL_VOLUNTEER_AND_ERROR_KEYS: readonly MessageKey[] = [
 describe('i18n locale registry & message parity', () => {
   const enKeys = Object.keys(MESSAGES.en) as MessageKey[];
 
-  it('registers en, hi, and bn with native endonyms and valid directions', () => {
+  it('registers five locales with native endonyms and valid directions', () => {
     const codes = LOCALE_REGISTRY.map((l) => l.code);
-    assert.deepEqual(codes, ['en', 'hi', 'bn']);
+    assert.deepEqual(codes, ['en', 'hi', 'bn', 'mr', 'ta']);
     assert.equal(getLocaleMeta('en').nativeName, 'English');
     assert.equal(getLocaleMeta('hi').nativeName, 'हिन्दी');
     assert.equal(getLocaleMeta('bn').nativeName, 'বাংলা');
+    assert.equal(getLocaleMeta('mr').nativeName, 'मराठी');
+    assert.equal(getLocaleMeta('ta').nativeName, 'தமிழ்');
+    assert.equal(getLocaleMeta('mr').reviewStatus, 'awaiting_fluent_review');
+    assert.equal(getLocaleMeta('ta').reviewStatus, 'awaiting_fluent_review');
     assert.equal(isSupportedLocale('bn'), true);
     assert.equal(isSupportedLocale('fr'), false);
     for (const entry of LOCALE_REGISTRY) {
@@ -86,19 +105,20 @@ describe('i18n locale registry & message parity', () => {
     }
   });
 
-  it('prevents English leakage in critical volunteer, revised-instruction, and error strings for hi and bn', () => {
-    const devanagariRe = /[\u0900-\u097F]/;
-    const bengaliRe = /[\u0980-\u09FF]/;
+  it('uses the expected script in critical volunteer, offline handoff, and error messages', () => {
+    const scripts = {
+      hi: /[\u0900-\u097F]/,
+      bn: /[\u0980-\u09FF]/,
+      mr: /[\u0900-\u097F]/,
+      ta: /[\u0B80-\u0BFF]/,
+    } as const;
 
-    for (const key of CRITICAL_VOLUNTEER_AND_ERROR_KEYS) {
-      const enVal = MESSAGES.en[key];
-      const hiVal = MESSAGES.hi[key];
-      const bnVal = MESSAGES.bn[key];
-
-      assert.notEqual(hiVal, enVal, `hi.${key} must not match en verbatim`);
-      assert.notEqual(bnVal, enVal, `bn.${key} must not match en verbatim`);
-      assert.ok(devanagariRe.test(hiVal), `hi.${key} must contain Devanagari text`);
-      assert.ok(bengaliRe.test(bnVal), `bn.${key} must contain Bengali text`);
+    for (const locale of Object.keys(scripts) as Array<keyof typeof scripts>) {
+      for (const key of CRITICAL_VOLUNTEER_AND_ERROR_KEYS) {
+        const message = MESSAGES[locale][key];
+        assert.notEqual(message, MESSAGES.en[key], `${locale}.${key} must not match en verbatim`);
+        assert.ok(scripts[locale].test(message), `${locale}.${key} must use the expected script`);
+      }
     }
   });
 });

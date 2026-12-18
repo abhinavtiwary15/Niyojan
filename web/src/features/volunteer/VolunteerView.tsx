@@ -1,6 +1,5 @@
 import { WorkspaceBack } from '../../ui/WorkspaceBack';
 import { Alert } from '@/components/ui/alert';
-import { Sidebar, SidebarProvider } from '@/components/ui/sidebar';
 import { Badge } from '@/components/ui/badge';
 import { useState } from 'react';
 import type { TabSession } from '../../api/auth';
@@ -15,6 +14,7 @@ import type { OfflineHandoff } from './useOfflineHandoff';
 
 interface VolunteerViewProps {
   onHome: () => void;
+  onBack: () => void;
   visible: boolean;
   session: TabSession;
   snapshot: Snapshot;
@@ -22,66 +22,33 @@ interface VolunteerViewProps {
   offlineHandoff: OfflineHandoff;
 }
 
-export function VolunteerView({ session, snapshot, syncStatus, offlineHandoff, onHome, visible }: VolunteerViewProps) {
+export function VolunteerView({ session, snapshot, syncStatus, offlineHandoff, onBack, onHome, visible }: VolunteerViewProps) {
   const { locale, t } = useLocale();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const syncBlockMsg = getSyncBlockMessage(syncStatus, t);
 
   return (
-    <SidebarProvider className="v1-shell">
+    <div className="v1-shell operational-shell">
       <a className="skip-link" href="#dispatch-heading">
         {t('v1.skipToContent')}
       </a>
 
-      <Sidebar collapsible="none" role="complementary" className={`v1-rail ${mobileMenuOpen ? 'open' : ''}`} aria-label="Primary navigation">
-        <div className="v1-rail-brand">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <rect x="2" y="2" width="7" height="7" rx="1.5" fill="#DDEEFF" />
-            <rect x="11" y="5" width="7" height="7" rx="1.5" fill="#185ABD" />
-            <rect x="2" y="11" width="7" height="7" rx="1.5" fill="#DDEEFF" fillOpacity="0.6" />
-          </svg>
-          <span>{t('v1.brand')}</span>
-        </div>
 
-        <nav className="v1-rail-nav">
-          <a
-            href="#dispatch-heading"
-            className="v1-rail-link active"
-            aria-current="page"
-            onClick={(e) => {
-              e.preventDefault();
-              setMobileMenuOpen(false);
-            }}
-          >
-            <span className="v1-rail-dot" aria-hidden="true" />
-            <span>{t('v1.nav.dispatch')}</span>
-          </a>
-        </nav>
-      </Sidebar>
 
       <div className="v1-main-column">
         <header className="v1-header">
           <div className="v1-header-left">
-            <WorkspaceBack onBack={onHome} />
-            <button
-              type="button"
-              className="v1-mobile-menu-btn"
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((v) => !v)}
-            >
-              {t('v1.nav.menuBtn')}
-            </button>
+            <WorkspaceBack onBack={onBack} onHome={onHome} />
             <h1 className="v1-page-title">{t('v2.header.title')}</h1>
           </div>
 
           <div className="v1-header-right">
-            <Badge className="v1-badge-sim">{t('start.sandbox')}</Badge>
+            <Badge className="v1-badge-sim">{t('badge.simulated')}</Badge>
             <Badge className="v1-badge-role">
-              {t('role.volunteer', { actor: snapshot.actor.toUpperCase() })}
+              {t('role.volunteer', { actor: snapshot.actor === 'v2' ? 'B' : 'A' })}
             </Badge>
             <span className="v1-header-meta tabular-nums">
-              v{snapshot.version} ·{' '}
+              {t('topbar.lastRefreshLabel')}{' '}
               {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
             </span>
             <LanguageSwitch />
@@ -107,6 +74,6 @@ export function VolunteerView({ session, snapshot, syncStatus, offlineHandoff, o
           />
         </main>
       </div>
-    </SidebarProvider>
+    </div>
   );
 }

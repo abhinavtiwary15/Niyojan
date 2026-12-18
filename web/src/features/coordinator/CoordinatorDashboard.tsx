@@ -1,5 +1,5 @@
+import { pushWorkspaceEntry, replaceWorkspaceEntry, backWithinWorkspace } from '../../ui/workspaceHistory';
 import { Alert } from '@/components/ui/alert';
-import { Sidebar, SidebarProvider } from '@/components/ui/sidebar';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
@@ -37,6 +37,8 @@ interface CoordinatorDashboardProps {
   activeResource?: ResourceKind;
   onSwitchResource?: (resource: ResourceKind) => void;
   onHome: () => void;
+  onSetup: () => void;
+  onBack: () => void;
   onEditDirty: (dirty: boolean) => void;
   visible: boolean;
   onSessionReplaced: (next: TabSession) => void;
@@ -60,7 +62,7 @@ export function CoordinatorDashboard({
   activeResource = 'blankets',
   onSwitchResource,
   onSessionReplaced,
-  onHome,
+  onBack, onHome, onSetup,
   onEditDirty,
   visible,
 }: CoordinatorDashboardProps) {
@@ -82,13 +84,17 @@ export function CoordinatorDashboard({
     }
     return 'allocation';
   });
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(() => new URLSearchParams(location.search).has('review'));
 
   const [proposalState, setProposalState] = useState<StoredProposal | null>(null);
   const [approvalReceipt, setApprovedReceipt] = useState<ApprovedReceipt | null>(null);
   const approvedReceipt =
     approvalReceipt && snapshot.version <= approvalReceipt.version ? approvalReceipt : null;
-  const [editingSite, setEditingSite] = useState<SiteState | null>(null);
+  const [editingSite, setEditingSite] = useState<SiteState | null>(
+    () => snapshot.sites.find((site) => site.site === new URLSearchParams(location.search).get('site')) ?? null,
+  );
+  const sitesRef = useRef(snapshot.sites);
+  sitesRef.current = snapshot.sites;
   const [editServerError, setEditServerError] = useState<string | null>(null);
   const [showApproveDialog, setShowApproveDialog] = useState(false);
   const [approveDialogError, setApproveDialogError] = useState<string | null>(null);
@@ -126,12 +132,17 @@ export function CoordinatorDashboard({
 
   // Detect server-side version advancement invalidating open preview / approval dialog
   const isProposalStale =
-    proposalState !== null &&
+    reviewOpen && proposalState !== null &&
     !proposalState.approved &&
     (proposalState.proposal.baseVersion !== snapshot.version || proposalState.staleError !== null);
 
   useEffect(() => {
     if (isProposalStale && showApproveDialog) {
+      const route = new URL(location.href);
+      if (!route.searchParams.has('screen') && route.searchParams.has('confirm')) {
+        route.searchParams.delete('confirm');
+        replaceWorkspaceEntry(route);
+      }
       setShowApproveDialog(false);
       window.requestAnimationFrame(() => proposalHeadingRef.current?.focus());
     }
@@ -181,6 +192,15 @@ export function CoordinatorDashboard({
       );
     },
     onSuccess: async (_receipt, vars) => {
+      const route = new URL(location.href);
+      if (route.searchParams.get('site') === vars.site &&
+          route.searchParams.get('roundId') === session.roundId &&
+          !route.searchParams.has('screen')) {
+        route.searchParams.delete('site');
+        route.searchParams.delete('review');
+        pushWorkspaceEntry(route);
+        setReviewOpen(false);
+      }
       const oldNeed = editingSite?.need ?? vars.need;
       delete editKeyRef.current[vars.site];
       setEditServerError(null);
@@ -189,6 +209,7 @@ export function CoordinatorDashboard({
       setApprovedReceipt(null);
       setPreviewError(null);
       setEditingSite(null);
+      setEditSheetDirty(false);
       setStatusMessage(
         t('v1.edit.announcedChanged', {
           site: vars.site,
@@ -230,12 +251,22 @@ export function CoordinatorDashboard({
         key,
       );
     },
-    onSuccess: async (proposal) => {
+    onMutate: () => location.href,
+    onSuccess: async (proposal, _vars, submittedFrom) => {
       previewKeyRef.current = null;
       setPreviewError(null);
       setErrorBanner(null);
       setApprovedReceipt(null);
       setProposalState({ proposal, approved: false, staleError: null });
+      const url = new URL(location.href);
+      if (url.href === submittedFrom && url.searchParams.get('roundId') === session.roundId &&
+          !url.searchParams.has('screen') && url.searchParams.get('view') !== 'dispatch') {
+        url.searchParams.delete('view');
+        setActiveNav('allocation');
+        url.searchParams.set('review', 'proposal');
+        pushWorkspaceEntry(url);
+        setReviewOpen(true);
+      }
       setStatusMessage(t('coord.msg.previewReady', { version: proposal.baseVersion }));
       window.setTimeout(() => {
         proposalHeadingRef.current?.focus();
@@ -277,6 +308,13 @@ export function CoordinatorDashboard({
       setApproveDialogError(null);
       setShowApproveDialog(false);
       setErrorBanner(null);
+      const route = new URL(location.href);
+      if (route.searchParams.get('roundId') === session.roundId && route.searchParams.has('confirm')) {
+        route.searchParams.delete('confirm');
+        route.searchParams.delete('review');
+        pushWorkspaceEntry(route);
+        setReviewOpen(false);
+      }
 
       const lines: string[] = [];
       if (currentProposal) {
@@ -351,7 +389,7 @@ export function CoordinatorDashboard({
     try {
       await navigator.clipboard.writeText(url);
       setCopiedRole(role);
-      setStatusMessage(t('coord.msg.copiedLink', { vol: role.toUpperCase() }));
+      setStatusMessage(t('coord.msg.copiedLink', { vol: role === 'v1' ? 'A' : 'B' }));
       window.setTimeout(() => setCopiedRole(null), 2000);
     } catch {
       setErrorBanner(t('coord.err.copyFailed'));
@@ -401,7 +439,7 @@ export function CoordinatorDashboard({
   );
 
   // Derive proposal status & actionable changes
-  const activeProposal = proposalState && !isProposalStale ? proposalState.proposal : null;
+  const activeProposal = reviewOpen && proposalState && !isProposalStale ? proposalState.proposal : null;
   const actionableChanges = useMemo(
     () =>
       activeProposal
@@ -549,18 +587,25 @@ export function CoordinatorDashboard({
 
   useEffect(() => {
     const onPop = () => {
-      const view = new URLSearchParams(location.search).get('view');
+      const params = new URLSearchParams(location.search);
+      const view = params.get('view');
       const section = view === 'dispatch' || view === 'ledger' ? view : 'allocation';
       setActiveNav(section);
-      if (view === 'ledger') scrollToSection('ledger');
+      setReviewOpen(params.has('review'));
+      if (params.get('roundId') === session.roundId) {
+        const code = params.get('site');
+        setEditingSite(sitesRef.current.find((site) => site.site === code) ?? null);
+        if (!code) setEditSheetDirty(false);
+      }
+      setShowApproveDialog(params.get('confirm') === 'allocation');
+      if (!params.has('screen') && section !== 'dispatch') scrollToSection(section);
     };
-    addEventListener('popstate', onPop);
-    return () => removeEventListener('popstate', onPop);
-  }, []);
+    addEventListener('workspacepopstate', onPop);
+    return () => removeEventListener('workspacepopstate', onPop);
+  }, [session.roundId]);
 
   const navigateToSection = (section: 'allocation' | 'dispatch' | 'ledger') => {
     setActiveNav(section);
-    setMobileMenuOpen(false);
     const url = new URL(location.href);
     if (section === 'allocation') url.searchParams.delete('view');
     else url.searchParams.set('view', section);
@@ -568,7 +613,11 @@ export function CoordinatorDashboard({
       url.searchParams.delete('tab');
       url.searchParams.delete('task');
     }
-    if (url.href !== location.href) history.pushState(null, '', url);
+    if (section !== 'allocation') url.searchParams.delete('review');
+    url.searchParams.delete('site');
+    url.searchParams.delete('confirm');
+    setReviewOpen(url.searchParams.has('review'));
+    pushWorkspaceEntry(url);
     if (section !== 'dispatch') scrollToSection(section);
     else window.scrollTo(0, 0);
   };
@@ -584,75 +633,19 @@ export function CoordinatorDashboard({
           : 'default';
 
   return (
-    <SidebarProvider className="v1-shell">
+    <div className="v1-shell operational-shell">
       <a className="skip-link" href="#allocation">
         {t('v1.skipToContent')}
       </a>
 
       {/* 208px Midnight Navigation Rail */}
-      <Sidebar collapsible="none" role="complementary" className={`v1-rail ${mobileMenuOpen ? 'open' : ''}`} aria-label="Primary navigation">
-        <div className="v1-rail-brand">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <rect x="2" y="2" width="7" height="7" rx="1.5" fill="#DDEEFF" />
-            <rect x="11" y="5" width="7" height="7" rx="1.5" fill="#185ABD" />
-            <rect x="2" y="11" width="7" height="7" rx="1.5" fill="#DDEEFF" fillOpacity="0.6" />
-          </svg>
-          <span>{t('v1.brand')}</span>
-        </div>
 
-        <nav className="v1-rail-nav">
-          <a
-            href="#allocation"
-            className={`v1-rail-link ${activeNav === 'allocation' ? 'active' : ''}`}
-            aria-current={activeNav === 'allocation' ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToSection('allocation');
-            }}
-          >
-            <span className="v1-rail-dot" aria-hidden="true" />
-            <span>{t('v1.nav.allocation')}</span>
-          </a>
-          <a
-            href="#dispatch"
-            className={`v1-rail-link ${activeNav === 'dispatch' ? 'active' : ''}`}
-            aria-current={activeNav === 'dispatch' ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToSection('dispatch');
-            }}
-          >
-            <span className="v1-rail-dot" aria-hidden="true" />
-            <span>{t('v1.nav.dispatch')}</span>
-          </a>
-          <a
-            href="#ledger"
-            className={`v1-rail-link ${activeNav === 'ledger' ? 'active' : ''}`}
-            aria-current={activeNav === 'ledger' ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToSection('ledger');
-            }}
-          >
-            <span className="v1-rail-dot" aria-hidden="true" />
-            <span>{t('v1.nav.ledger')}</span>
-          </a>
-        </nav>
-      </Sidebar>
 
       <div className="v1-main-column">
-        {/* 64px Header */}
+        <div className="workspace-masthead">
         <header className="v1-header">
           <div className="v1-header-left">
-            <WorkspaceBack onBack={onHome} />
-            <button
-              type="button"
-              className="v1-mobile-menu-btn"
-              aria-expanded={mobileMenuOpen}
-              onClick={() => setMobileMenuOpen((v) => !v)}
-            >
-              {t('v1.nav.menuBtn')}
-            </button>
+            <WorkspaceBack onBack={onBack} onHome={onHome} />
             <h1 className="v1-page-title">
               {activeNav === 'dispatch' ? t('v2.header.title') : t('v1.roundTitle')}
             </h1>
@@ -672,22 +665,59 @@ export function CoordinatorDashboard({
           </div>
 
           <div className="v1-header-right">
-            <Badge className="v1-badge-sim">{t('start.sandbox')}</Badge>
+            <Badge className="v1-badge-sim">{t('badge.simulated')}</Badge>
             <Badge className="v1-badge-role">{t('role.coordinator')}</Badge>
             <span className="v1-header-meta tabular-nums">
-              v{snapshot.version} ·{' '}
+              {t('topbar.lastRefreshLabel')}{' '}
               {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
             </span>
             <LanguageSwitch />
+            <button className="v1-btn-secondary" type="button" onClick={onSetup}>{t('site.newRound')}</button>
             <button
               type="button"
               className="v1-btn-secondary"
               onClick={() => setConfirmReset((v) => !v)}
             >
-              {t('topbar.resetBtn')}
+              {t('site.freshDemo')}
             </button>
           </div>
         </header>
+        <nav className="workspace-navigation" aria-label={t('site.workspace')}>
+          <a
+            href="#allocation"
+            className={`workspace-link ${activeNav === 'allocation' ? 'active' : ''}`}
+            aria-current={activeNav === 'allocation' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('allocation');
+            }}
+          >
+            <span>{t('v1.nav.allocation')}</span>
+          </a>
+          <a
+            href="#dispatch"
+            className={`workspace-link ${activeNav === 'dispatch' ? 'active' : ''}`}
+            aria-current={activeNav === 'dispatch' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('dispatch');
+            }}
+          >
+            <span>{t('v1.nav.dispatch')}</span>
+          </a>
+          <a
+            href="#ledger"
+            className={`workspace-link ${activeNav === 'ledger' ? 'active' : ''}`}
+            aria-current={activeNav === 'ledger' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToSection('ledger');
+            }}
+          >
+            <span>{t('v1.nav.ledger')}</span>
+          </a>
+        </nav>
+        </div>
 
         <main className="v1-workspace">
           {/* Polite live announcements */}
@@ -698,8 +728,9 @@ export function CoordinatorDashboard({
           {confirmReset && (
             <section className="card alert-card" role="dialog" aria-label={t('coord.resetDialogAria')}>
               <p>
-                <strong>{t('coord.resetTitle')}</strong> {t('coord.resetDesc')}
+                <strong>{t('coord.resetTitle')}</strong> {t('site.freshDetail')}
               </p>
+              <p>{t('coord.resetDesc')}</p>
               <div className="btn-row">
                 <button
                   type="button"
@@ -1004,6 +1035,9 @@ export function CoordinatorDashboard({
                             type="button"
                             className="v1-btn-primary-lg"
                             onClick={() => {
+                              const route = new URL(location.href);
+                              route.searchParams.set('confirm', 'allocation');
+                              pushWorkspaceEntry(route);
                               setApproveDialogError(null);
                               setShowApproveDialog(true);
                             }}
@@ -1203,6 +1237,11 @@ export function CoordinatorDashboard({
                               aria-label={t('v1.table.editNeedAria', { site: site.site })}
                               disabled={syncStatus.writesBlocked || editNeedMutation.isPending}
                               onClick={() => {
+                                const url = new URL(location.href);
+                                url.searchParams.delete('view');
+                                url.searchParams.set('site', site.site);
+                                pushWorkspaceEntry(url);
+                                setActiveNav('allocation');
                                 lastEditedSiteRef.current = site.site;
                                 setEditServerError(null);
                                 setEditingSite(site);
@@ -1236,7 +1275,7 @@ export function CoordinatorDashboard({
               <div className="links-grid">
                 {(['v1', 'v2'] as const).map((vol) => {
                   const url = session.volunteerLinks![vol];
-                  const label = vol.toUpperCase();
+                  const label = vol === 'v1' ? 'A' : 'B';
                   return (
                     <article key={vol} className="link-card">
                       <h3>{t('coord.volunteerHeading', { vol: label })}</h3>
@@ -1258,7 +1297,7 @@ export function CoordinatorDashboard({
                           rel="noopener noreferrer"
                           style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
                         >
-                          {t('coord.openTabBtn', { vol: label })}
+                          {t('coord.openTabBtn', { vol: t('role.volunteer', { actor: label }) })}
                         </a>
                       </div>
                     </article>
@@ -1272,6 +1311,7 @@ export function CoordinatorDashboard({
 
       {editingSite && (
         <EditNeedSheet
+          key={editingSite.site}
           visible={visible}
           site={editingSite}
           reservedNow={reservedBySite.get(editingSite.site) ?? 0}
@@ -1280,6 +1320,11 @@ export function CoordinatorDashboard({
           serverError={editServerError}
           onDirtyChange={setEditSheetDirty}
           onClose={() => {
+            const url = new URL(location.href);
+            if (url.searchParams.has('site') && !backWithinWorkspace()) {
+              url.searchParams.delete('site');
+              replaceWorkspaceEntry(url);
+            }
             setEditingSite(null);
             setEditSheetDirty(false);
             setEditServerError(null);
@@ -1301,6 +1346,11 @@ export function CoordinatorDashboard({
           isApproving={approveMutation.isPending}
           errorText={approveDialogError}
           onCancel={() => {
+            if (!backWithinWorkspace()) {
+              const route = new URL(location.href);
+              route.searchParams.delete('confirm');
+              replaceWorkspaceEntry(route);
+            }
             setShowApproveDialog(false);
             setApproveDialogError(null);
             window.setTimeout(() => {
@@ -1315,6 +1365,6 @@ export function CoordinatorDashboard({
           }}
         />
       )}
-    </SidebarProvider>
+    </div>
   );
 }

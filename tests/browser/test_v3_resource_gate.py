@@ -19,6 +19,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
         try:
             # 1. Start design_v3_kits (40 kits, packSize=5, Site A 20, Site B 15, Available 20)
             coord.goto(base_url, wait_until="domcontentloaded")
+            coord.get_by_role("link", name="Explore a demo").first.click()
             coord.get_by_role("tab", name="Hygiene kits · Allocate in whole packs").click()
             coord.get_by_role("button", name="Open Hygiene Kits Demo").click()
 
@@ -45,6 +46,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
             # 2. Resource switching between Hygiene kits and Blankets clears preview & prevents cross-resource leakage
             resource_select = coord.get_by_label("Resource")
             resource_select.select_option("blankets")
+            coord.get_by_role("button", name="Sample scenarios").click()
             coord.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
             coord.get_by_role("button", name="Open Night Round Demo").click()
             coord.get_by_role("button", name="Edit need for Site A").click()
@@ -79,7 +81,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
             coord2 = coord2_ctx.new_page()
             try:
                 coord2.goto(base_url, wait_until="domcontentloaded")
-                coord2.get_by_role("tab", name="Custom Round").click()
+                coord2.get_by_role("link", name="Create a relief round").click()
                 coord2.get_by_label("Resource Type").select_option("hygiene_kits")
                 coord2.locator("#custom-received").fill("20")
                 coord2.get_by_label("Site 1 need").fill("16")

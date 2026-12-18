@@ -35,6 +35,7 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
         try:
             # 1. Coordinator starts demo round
             coord.goto(base_url, wait_until="networkidle")
+            coord.get_by_role("link", name="Explore a demo").first.click()
             coord.get_by_role("tab", name="Blankets · Prioritize across three sites").click()
             coord.get_by_role("button", name="Start Demo (Night Hub · 30 blankets)").click()
 
@@ -57,8 +58,8 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
             coord.get_by_text("Allocation approved").first.wait_for(timeout=10000)
 
             # 5. Extract V1 and V2 links (coordinator-only) and open on 360px mobile viewports
-            v1_url = coord.get_by_role("link", name="Open V1 Tab").get_attribute("href")
-            v2_url = coord.get_by_role("link", name="Open V2 Tab").get_attribute("href")
+            v1_url = coord.get_by_role("link", name="Open Volunteer A Tab").get_attribute("href")
+            v2_url = coord.get_by_role("link", name="Open Volunteer B Tab").get_attribute("href")
             assert v1_url and "#roundId=" in v1_url and "&token=" in v1_url
             assert v2_url and "#roundId=" in v2_url and "&token=" in v2_url
 
@@ -209,11 +210,11 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
         try:
             # 1. Coordinator creates custom V2 round: 6 received, capacity 4, P2 weight 5 > P1 weight 1
             coord.goto(base_url, wait_until="networkidle")
+            coord.get_by_role("link", name="Create a relief round").press("Enter")
             policy = coord.locator(".policy-editor")
             assert policy.get_attribute("open") is None
-            coord.get_by_role("button", name="Create a relief round").press("Enter")
-            expect(coord.get_by_role("heading", name="Starting inventory")).to_be_focused()
-            assert coord.get_by_role("tab", name="Custom Round").get_attribute("aria-selected") == "true"
+            expect(coord.locator("#setup-heading")).to_be_focused()
+            assert coord.get_by_role("button", name="Round setup").get_attribute("aria-pressed") == "true"
             policy.locator("summary").click()
             coord.locator("#custom-received").fill("6")
             coord.locator("#custom-capacity").fill("4")
@@ -240,7 +241,7 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             coord.get_by_text("Allocation approved").first.wait_for(timeout=10000)
 
             # 3. V1 claims and picks up B (4) on 360px viewport in English
-            v1_url = coord.get_by_role("link", name="Open V1 Tab").get_attribute("href")
+            v1_url = coord.get_by_role("link", name="Open Volunteer A Tab").get_attribute("href")
             assert v1_url and "#roundId=" in v1_url
             v1.goto(v1_url, wait_until="domcontentloaded")
             v1.wait_for_function("!window.location.hash", timeout=10000)

@@ -11,7 +11,9 @@ function offlineShell(): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_options, bundle) {
-      const assets = Object.keys(bundle).filter((name) => name.startsWith('assets/')).sort();
+      const assets = Object.keys(bundle).filter((name) =>
+        name.startsWith('assets/') && !name.startsWith('assets/ReliefSceneRenderer-'),
+      ).sort();
       const worker = readFileSync(new URL('./offline-worker.js', import.meta.url), 'utf8');
       const version = createHash('sha256').update(worker + JSON.stringify(assets)).digest('hex');
       this.emitFile({
@@ -25,6 +27,7 @@ function offlineShell(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), offlineShell()],
+  optimizeDeps: { include: ['three'] },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   preview: {
     proxy: {

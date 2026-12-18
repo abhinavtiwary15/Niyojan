@@ -10,6 +10,8 @@ import {
 } from './api/queries';
 import type { Actor } from './api/types';
 import { CoordinatorDashboard } from './features/coordinator/CoordinatorDashboard';
+import { LandingPage } from './features/coordinator/LandingPage';
+import { BrandHome } from './ui/BrandHome';
 import { StartScreen } from './features/coordinator/StartScreen';
 import { OfflineHandoffCard } from './features/volunteer/OfflineHandoffCard';
 import { useOfflineHandoff } from './features/volunteer/useOfflineHandoff';
@@ -19,6 +21,7 @@ import { useLocale } from './i18n/locale';
 import type { ResourceKind } from './ui/format';
 import { LanguageSwitch } from './ui/LanguageSwitch';
 import { WorkspaceBack } from './ui/WorkspaceBack';
+import { pushWorkspaceEntry, replaceWorkspaceEntry, markWorkspaceEntry, backWithinWorkspace, workspacePopDistance } from './ui/workspaceHistory';
 import { TopBar } from './ui/TopBar';
 
 function readInitialResource(): ResourceKind {
@@ -36,7 +39,14 @@ function syncResourceUrlParams(resource: ResourceKind, roundId: string | null): 
   } else {
     url.searchParams.delete('roundId');
   }
-  window.history.replaceState(null, '', url.toString());
+  replaceWorkspaceEntry(url);
+}
+
+function readSurface(session: TabSession | null): 'landing' | 'setup' | 'workspace' {
+  const screen = new URLSearchParams(location.search).get('screen');
+  if (screen === 'setup') return 'setup';
+  if (screen === 'landing' || screen === 'home' || !session) return 'landing';
+  return 'workspace';
 }
 
 export function App() {
@@ -44,6 +54,7 @@ export function App() {
   const [activeResource, setActiveResource] = useState<ResourceKind>(() => readInitialResource());
   const [sessions, setSessions] = useState<Record<ResourceKind, TabSession | null>>(() => {
     const initialSession = parseAndClearFragmentSession();
+    markWorkspaceEntry();
     const initialRes = readInitialResource();
     return {
       blankets: initialRes === 'blankets' ? initialSession : null,
@@ -52,8 +63,10 @@ export function App() {
   });
 
   const session = sessions[activeResource];
-  const [home, setHome] = useState(() => new URLSearchParams(location.search).get('screen') === 'home');
+  const [surface, setSurface] = useState(() => readSurface(session));
+  const [landingRevision, setLandingRevision] = useState(0);
   const [editDirty, setEditDirty] = useState(false);
+  const returningToDraft = useRef(false);
   const knownRounds = useRef(new Map<string, { session: TabSession; resource: ResourceKind }>());
 
   useEffect(() => {
@@ -62,56 +75,98 @@ export function App() {
 
   const navigateHome = () => {
     const url = new URL(location.href);
-    url.searchParams.set('screen', 'home');
-    history.pushState(null, '', url);
-    setHome(true);
+    if (surface !== 'landing') {
+      url.searchParams.set('screen', 'landing');
+      pushWorkspaceEntry(url);
+    }
+    setSurface('landing');
+    setLandingRevision((revision) => revision + 1);
     window.scrollTo(0, 0);
     requestAnimationFrame(() => document.getElementById('start-heading')?.focus());
+    if (session && navigator.onLine) void snapshotQuery.refetch();
+  };
+
+  const navigateBack = () => { backWithinWorkspace(); };
+
+  const navigateSetup = (examples = false) => {
+    const url = new URL(location.href);
+    url.searchParams.set('screen', 'setup');
+    if (examples) url.searchParams.set('setup', 'examples');
+    else url.searchParams.delete('setup');
+    pushWorkspaceEntry(url);
+    setSurface('setup');
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => document.getElementById('setup-heading')?.focus());
   };
 
   const canLeaveRound = () => !editDirty || window.confirm(t('nav.discardNeed'));
 
-  function openRound(next: TabSession, resource: ResourceKind, push: boolean) {
+  function openRound(next: TabSession, resource: ResourceKind) {
     const url = new URL(location.href);
     url.searchParams.delete('screen');
     if (next.roundId !== session?.roundId) {
-      for (const key of ['view', 'task', 'tab']) url.searchParams.delete(key);
+      for (const key of ['view', 'task', 'tab', 'review', 'site', 'confirm']) url.searchParams.delete(key);
       setEditDirty(false);
     }
     url.searchParams.set('resource', resource);
     url.searchParams.set('roundId', next.roundId);
-    if (push) history.pushState(null, '', url);
+    pushWorkspaceEntry(url);
     setSessions(prev => ({ ...prev, [resource]: next }));
     setActiveResource(resource);
-    setHome(false);
+    setSurface('workspace');
     window.scrollTo(0, 0);
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.v1-header .workspace-back')?.focus());
   }
 
+  const switchResource = (resource: ResourceKind) => {
+    const round = sessions[resource];
+    if (round) {
+      openRound(round, resource);
+      return;
+    }
+    const url = new URL(location.href);
+    for (const key of ['roundId', 'view', 'tab', 'task', 'review', 'site', 'confirm']) url.searchParams.delete(key);
+    url.searchParams.set('resource', resource);
+    url.searchParams.set('screen', 'setup');
+    url.searchParams.delete('setup');
+    pushWorkspaceEntry(url);
+    setActiveResource(resource);
+    setSurface('setup');
+    window.scrollTo(0, 0);
+  };
+
   useEffect(() => {
     const onPop = () => {
+      const distance = workspacePopDistance();
       const params = new URLSearchParams(location.search);
       const id = params.get('roundId');
       const target = id ? knownRounds.current.get(id) : undefined;
+      if (returningToDraft.current) {
+        returningToDraft.current = false;
+        return;
+      }
+      if (distance && editDirty && !window.confirm(t('nav.discardNeed'))) {
+        returningToDraft.current = true;
+        history.go(-distance);
+        return;
+      }
       if (target && target.session.roundId !== session?.roundId) {
-        if (editDirty && !window.confirm(t('nav.discardNeed'))) {
-          if (session) syncResourceUrlParams(activeResource, session.roundId);
-          return;
-        }
         setEditDirty(false);
         setSessions(prev => ({ ...prev, [target.resource]: target.session }));
         setActiveResource(target.resource);
       }
-      setHome(params.get('screen') === 'home' || !target);
-    };
+      window.dispatchEvent(new Event('workspacepopstate'));
+      if (!target) setActiveResource(readInitialResource());
+      setSurface(readSurface(target?.session ?? null));
+      };
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
   }, [session, activeResource, editDirty, t]);
   const clearRoundCache = useClearRoundCache();
 
   useEffect(() => {
-    syncResourceUrlParams(activeResource, session?.roundId ?? null);
-  }, [activeResource, session?.roundId]);
+    if (surface === 'workspace') syncResourceUrlParams(activeResource, session?.roundId ?? null);
+  }, [activeResource, session?.roundId, surface]);
 
   const setActiveSession = useCallback(
     (next: TabSession | null) => {
@@ -162,33 +217,49 @@ export function App() {
     }
   }, [snapData, activeResource, session]);
 
+  useEffect(() => {
+    if (!session) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [session]);
+
   const handleExitSession = () => {
     clearRoundCache();
     if (session) knownRounds.current.delete(session.roundId);
+    navigateHome();
     setActiveSession(null);
-    setHome(true);
   };
 
-  const showHome = home || !session;
+  const showHome = surface !== 'workspace' || !session;
+  const roundSwitcher = knownRounds.current.size > 0 && (
+    <section className="round-resume" aria-label={t('nav.resume')}>
+      {[...knownRounds.current.values()].map(({ session: round, resource }) => (
+        <button key={round.roundId} type="button" className="v1-btn-secondary" onClick={() => {
+          if (round.roundId === session?.roundId || canLeaveRound()) openRound(round, resource);
+        }}>
+          {t('nav.resume')} · {t(`v3.resource.${resource}`)} · {round.roundId.slice(0, 8)}
+        </button>
+      ))}
+    </section>
+  );
   const render = (workspace?: ReactNode) => (
     <>
-      <div hidden={!showHome}>
+      {surface === 'landing' && (
+        <LandingPage key={landingRevision} onSetup={navigateSetup} onHome={navigateHome} />
+      )}
+      <div hidden={surface !== 'setup'}>
         <StartScreen
           activeResource={activeResource}
           beforeCreate={canLeaveRound}
-          visible={showHome}
-          roundSwitcher={knownRounds.current.size > 0 && (
-            <section className="round-resume" aria-label={t('nav.resume')}>
-              {[...knownRounds.current.values()].map(({ session: round, resource }) => (
-                <button key={round.roundId} type="button" className="v1-btn-secondary" onClick={() => {
-                  if (round.roundId === session?.roundId || canLeaveRound()) openRound(round, resource, true);
-                }}>
-                  {t('nav.resume')} · {t(`v3.resource.${resource}`)} · {round.roundId.slice(0, 8)}
-                </button>
-              ))}
-            </section>
-          )}
-          onSessionCreated={(next, resource) => openRound(next, resource, true)}
+          onBack={navigateBack}
+          onHome={navigateHome}
+          visible={surface === 'setup'}
+          roundSwitcher={roundSwitcher}
+          onSessionCreated={(next, resource) => openRound(next, resource)}
         />
       </div>
       <div hidden={showHome}>{workspace}</div>
@@ -201,14 +272,14 @@ export function App() {
     session.role === 'coordinator'
       ? t('role.coordinator')
       : session.role
-        ? t('role.volunteer', { actor: session.role.toUpperCase() })
+        ? t('role.volunteer', { actor: session.role === 'v2' ? 'B' : 'A' })
         : t('role.session');
 
   if (snapshotQuery.error?.isTerminalAuthOrRound) {
     const err = snapshotQuery.error;
     return render(
       <main className="page-shell">
-        <WorkspaceBack onBack={navigateHome} />
+        <WorkspaceBack onBack={navigateBack} /><BrandHome onHome={navigateHome} />
         <TopBar
           roleLabel={roleLabel}
           expiresAt={session.expiresAt}
@@ -239,6 +310,7 @@ export function App() {
     return render(
       <OfflineHandoffCard
         onHome={navigateHome}
+        onBack={navigateBack}
         card={offlineHandoff.card}
         online={syncStatus.isOnline}
         onForget={offlineHandoff.forget}
@@ -249,7 +321,7 @@ export function App() {
   if (!snapshotQuery.data && !syncStatus.isOnline && !offlineHandoff.checking) {
     return render(
       <main className="page-shell">
-        <WorkspaceBack onBack={navigateHome} />
+        <WorkspaceBack onBack={navigateBack} /><BrandHome onHome={navigateHome} />
         <section className="card offline-handoff-card" aria-labelledby="offline-unavailable-heading">
           <LanguageSwitch />
           <h1 id="offline-unavailable-heading">{t('handoff.unavailable')}</h1>
@@ -262,7 +334,7 @@ export function App() {
   if (!snapshotQuery.data) {
     return render(
       <main className="page-shell">
-        <WorkspaceBack onBack={navigateHome} />
+        <WorkspaceBack onBack={navigateBack} /><BrandHome onHome={navigateHome} />
         <TopBar
           roleLabel={session.role ? roleLabel : t('role.connecting')}
           expiresAt={session.expiresAt}
@@ -305,6 +377,8 @@ export function App() {
     return render(
       <CoordinatorDashboard
         onHome={navigateHome}
+        onBack={navigateBack}
+        onSetup={() => navigateSetup()}
         onEditDirty={setEditDirty}
         visible={!showHome}
         key={`${session.roundId}:${activeResource}`}
@@ -312,8 +386,8 @@ export function App() {
         snapshot={snapshot}
         syncStatus={syncStatus}
         activeResource={activeResource}
-        onSwitchResource={setActiveResource}
-        onSessionReplaced={(next) => setActiveSession(next)}
+        onSwitchResource={switchResource}
+        onSessionReplaced={(next) => openRound(next, activeResource)}
       />
     );
   }
@@ -321,6 +395,7 @@ export function App() {
   return render(
     <VolunteerView
       onHome={navigateHome}
+      onBack={navigateBack}
       visible={!showHome}
       key={`${session.roundId}:${snapshot.actor}`}
       session={session}

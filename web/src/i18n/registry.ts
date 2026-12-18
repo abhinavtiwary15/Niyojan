@@ -1,10 +1,11 @@
-export type Locale = 'en' | 'hi' | 'bn';
+export type Locale = 'en' | 'hi' | 'bn' | 'mr' | 'ta';
 export type TextDirection = 'ltr' | 'rtl';
 export type LocaleReviewStatus = 'approved' | 'awaiting_fluent_review';
 
 export interface LocaleDescriptor {
   code: Locale;
-  /** Endonym displayed in the switcher (written in the language's own script). */
+  englishName: string;
+  /** Endonym written in the language’s own script. */
   nativeName: string;
   /** BCP 47 tag passed to Intl.NumberFormat / Intl.DateTimeFormat / Intl.PluralRules. */
   intlLocale: string;
@@ -17,6 +18,7 @@ export const DEFAULT_LOCALE: Locale = 'en';
 export const LOCALE_REGISTRY: readonly LocaleDescriptor[] = [
   {
     code: 'en',
+    englishName: 'English',
     nativeName: 'English',
     intlLocale: 'en-IN',
     dir: 'ltr',
@@ -24,6 +26,7 @@ export const LOCALE_REGISTRY: readonly LocaleDescriptor[] = [
   },
   {
     code: 'hi',
+    englishName: 'Hindi',
     nativeName: 'हिन्दी',
     intlLocale: 'hi-IN',
     dir: 'ltr',
@@ -31,8 +34,25 @@ export const LOCALE_REGISTRY: readonly LocaleDescriptor[] = [
   },
   {
     code: 'bn',
+    englishName: 'Bengali',
     nativeName: 'বাংলা',
     intlLocale: 'bn-IN',
+    dir: 'ltr',
+    reviewStatus: 'awaiting_fluent_review',
+  },
+  {
+    code: 'mr',
+    englishName: 'Marathi',
+    nativeName: 'मराठी',
+    intlLocale: 'mr-IN',
+    dir: 'ltr',
+    reviewStatus: 'awaiting_fluent_review',
+  },
+  {
+    code: 'ta',
+    englishName: 'Tamil',
+    nativeName: 'தமிழ்',
+    intlLocale: 'ta-IN',
     dir: 'ltr',
     reviewStatus: 'awaiting_fluent_review',
   },

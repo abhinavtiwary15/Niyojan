@@ -5,6 +5,12 @@ import App from './App';
 import { LocaleProvider } from './i18n/locale';
 import './index.css';
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}offline-worker.js`).catch(() => {
+    // The live app still works when offline storage is unavailable.
+  });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

@@ -7,15 +7,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import pytest
 
-DEFAULT_SCREENSHOT_DIR = Path(
-    r"C:\Users\abhin\.gemini\antigravity\brain\b0f8467d-dd93-49ca-87d3-8bee0ed4ef94\screenshots\multilingual"
-)
-
 
 @pytest.mark.browser
-def test_v4_two_device_multilingual_handoff_and_offline_reliability(live_servers: str) -> None:
+def test_v4_two_device_multilingual_handoff_and_offline_reliability(
+    live_servers: str, tmp_path: Path,
+) -> None:
     base_url = live_servers
-    screenshot_dir = Path(os.environ.get("NIYOJAN_SCREENSHOT_DIR", str(DEFAULT_SCREENSHOT_DIR)))
+    screenshot_dir = Path(os.environ.get("NIYOJAN_SCREENSHOT_DIR", str(tmp_path)))
     screenshot_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
@@ -29,6 +27,7 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(live_servers
         try:
             # 1. Start 30-blanket demo round; edit A 20 -> 8, preview & approve so A=8, B=15
             coord.goto(base_url, wait_until="domcontentloaded")
+            coord.get_by_role("tab", name="Blankets · Prioritize across three sites").click()
             coord.get_by_role("button", name="Start Demo (Night Hub · 30 blankets)").click()
             coord.get_by_text("Live allocation").first.wait_for(timeout=10000)
 
@@ -48,7 +47,7 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(live_servers
             # Open V1 in second context and switch V1 to Bengali (bn)
             v1.goto(v1_url, wait_until="commit")
             v1.wait_for_function("!window.location.hash", timeout=15000)
-            v1.get_by_role("button", name="বাংলা").click()
+            v1.locator(".lang-select").select_option("bn")
             v1.wait_for_function("document.documentElement.lang === 'bn'")
             v1.wait_for_function("document.documentElement.dir === 'ltr'")
 
@@ -84,11 +83,19 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(live_servers
             coord.locator(".v2-detail-col").get_by_text("Awaiting acknowledgement").first.wait_for(timeout=10000)
 
             # 4. Capture multilingual-coord-followup-1440.png & multilingual-v1-bn-360.png
-            coord.screenshot(path=str(screenshot_dir / "multilingual-coord-followup-1440.png"), full_page=True)
+            coord.screenshot(path=str(screenshot_dir / "multilingual-coord-followup-1440.png"), full_page=True, mask=[coord.locator(".links-grid")])
 
             v1.locator(".v2-detail-col").get_by_text("স্বীকৃতির অপেক্ষায়").first.wait_for(timeout=10000)
             deliver_bn = v1.get_by_role("button", name="বিতরণ নিশ্চিত করুন")
             assert deliver_bn.is_disabled()
+            comparison = v1.locator(".instruction-comparison")
+            assert comparison.locator("strong").all_text_contents() == ["5", "3"]
+            comparison.locator("small").filter(has_text="আগে 8").wait_for()
+            v1.emulate_media(media="print")
+            assert v1.locator(".v2-print-only").is_visible()
+            assert v1.locator(".dispatch-panel button:visible").count() == 0
+            assert len(v1.pdf(format="A4")) > 1000
+            v1.emulate_media(media="screen")
             overflow = v1.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             assert not overflow, "Horizontal overflow detected at 360x780 in Bengali V1 view"
             v1.screenshot(path=str(screenshot_dir / "multilingual-v1-bn-360.png"), full_page=True)
@@ -145,6 +152,9 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(live_servers
             v1.get_by_role("button", name="3টি ফেরত দিন").click()
 
             coord.get_by_text("15 reserved · 0 in transit · 5 delivered · 10 available = 30").wait_for(timeout=10000)
+            legend = coord.locator(".v1-bar-legend")
+            for label in ("Site A 0", "Site B 15", "In Transit 0", "Delivered 5", "Available 10"):
+                legend.get_by_text(label, exact=True).wait_for()
         finally:
             coord_ctx.close()
             v1_ctx.close()

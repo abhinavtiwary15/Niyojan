@@ -1,6 +1,7 @@
 """Shared session-scoped live API + Vite dev server fixture for Playwright tests."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import socket
@@ -54,8 +55,8 @@ def _wait_http(
     raise TimeoutError(f"Timed out waiting for {label} at {url}")
 
 
-@pytest.fixture(scope="session")
-def live_servers():
+@contextmanager
+def _live_servers(production_dir: Path | None = None):
     api_port = _free_port()
     web_port = _free_port()
 
@@ -66,8 +67,23 @@ def live_servers():
     backend_log = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     web_log = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
 
+    backend_args = [sys.executable, "-m", "local_server", "--host", "127.0.0.1", "--port", str(api_port)]
+
+    web_env = os.environ.copy()
+    web_env["VITE_DEV_API_TARGET"] = f"http://127.0.0.1:{api_port}"
+
+    npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
+    web_args = [npm_cmd, "run", "dev", "--"]
+    if production_dir is not None:
+        subprocess.run(
+            [npm_cmd, "run", "build", "--", "--outDir", str(production_dir)],
+            cwd=str(ROOT / "web"),
+            env=web_env,
+            check=True,
+        )
+        web_args = [npm_cmd, "run", "preview", "--", "--outDir", str(production_dir)]
     backend_proc = subprocess.Popen(
-        [sys.executable, "-m", "local_server", "--host", "127.0.0.1", "--port", str(api_port)],
+        backend_args,
         cwd=str(ROOT),
         env=backend_env,
         stdout=subprocess.DEVNULL,
@@ -75,12 +91,8 @@ def live_servers():
         text=True,
     )
 
-    web_env = os.environ.copy()
-    web_env["VITE_DEV_API_TARGET"] = f"http://127.0.0.1:{api_port}"
-
-    npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
     web_proc = subprocess.Popen(
-        [npm_cmd, "run", "dev", "--", "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],
+        [*web_args, "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],
         cwd=str(ROOT / "web"),
         env=web_env,
         stdout=subprocess.DEVNULL,
@@ -121,3 +133,16 @@ def live_servers():
                 proc.kill()
         backend_log.close()
         web_log.close()
+
+
+@pytest.fixture(scope="session")
+def live_servers():
+    with _live_servers() as base_url:
+        yield base_url
+
+
+@pytest.fixture(scope="session")
+def production_servers(tmp_path_factory: pytest.TempPathFactory):
+    production_dir = tmp_path_factory.mktemp("offline-web")
+    with _live_servers(production_dir) as base_url:
+        yield base_url

@@ -1,3 +1,8 @@
+import { Alert } from '@/components/ui/alert';
+import { Sidebar, SidebarProvider } from '@/components/ui/sidebar';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { prepareCreateDraft, type TabSession } from '../../api/auth';
@@ -9,6 +14,7 @@ import {
   getSyncBlockMessage,
 } from '../../i18n/errors';
 import { useLocale } from '../../i18n/locale';
+import { WorkspaceBack } from '../../ui/WorkspaceBack';
 import { LanguageSwitch } from '../../ui/LanguageSwitch';
 import { QrCode } from '../../ui/QrCode';
 import {
@@ -30,6 +36,9 @@ interface CoordinatorDashboardProps {
   syncStatus: SyncStatus;
   activeResource?: ResourceKind;
   onSwitchResource?: (resource: ResourceKind) => void;
+  onHome: () => void;
+  onEditDirty: (dirty: boolean) => void;
+  visible: boolean;
   onSessionReplaced: (next: TabSession) => void;
 }
 
@@ -42,7 +51,6 @@ interface StoredProposal {
 interface ApprovedReceipt {
   version: number;
   summaryLines: string[];
-  balanceSummary: string;
 }
 
 export function CoordinatorDashboard({
@@ -52,6 +60,9 @@ export function CoordinatorDashboard({
   activeResource = 'blankets',
   onSwitchResource,
   onSessionReplaced,
+  onHome,
+  onEditDirty,
+  visible,
 }: CoordinatorDashboardProps) {
   const { locale, t } = useLocale();
   const queryClient = useQueryClient();
@@ -62,18 +73,21 @@ export function CoordinatorDashboard({
   const packSize = typeof snapMeta.packSize === 'number' && snapMeta.packSize > 1 ? snapMeta.packSize : 1;
   const isMutatingRef = useRef(false);
   const [editSheetDirty, setEditSheetDirty] = useState(false);
+  useEffect(() => onEditDirty(editSheetDirty), [editSheetDirty, onEditDirty]);
 
   const [activeNav, setActiveNav] = useState<'allocation' | 'dispatch' | 'ledger'>(() => {
     if (typeof window !== 'undefined') {
       const view = new URLSearchParams(window.location.search).get('view');
-      if (view === 'dispatch') return 'dispatch';
+      if (view === 'dispatch' || view === 'ledger') return view;
     }
     return 'allocation';
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [proposalState, setProposalState] = useState<StoredProposal | null>(null);
-  const [approvedReceipt, setApprovedReceipt] = useState<ApprovedReceipt | null>(null);
+  const [approvalReceipt, setApprovedReceipt] = useState<ApprovedReceipt | null>(null);
+  const approvedReceipt =
+    approvalReceipt && snapshot.version <= approvalReceipt.version ? approvalReceipt : null;
   const [editingSite, setEditingSite] = useState<SiteState | null>(null);
   const [editServerError, setEditServerError] = useState<string | null>(null);
   const [showApproveDialog, setShowApproveDialog] = useState(false);
@@ -119,11 +133,17 @@ export function CoordinatorDashboard({
   useEffect(() => {
     if (isProposalStale && showApproveDialog) {
       setShowApproveDialog(false);
+      window.requestAnimationFrame(() => proposalHeadingRef.current?.focus());
     }
   }, [isProposalStale, showApproveDialog]);
 
   const loadsBySite = useMemo(
-    () => new Map(snapshot.loads.map((l) => [l.site, l])),
+    () =>
+      new Map(
+        snapshot.loads
+          .filter((load) => load.status !== 'CLOSED' && load.status !== 'CANCELLED')
+          .map((load) => [load.site, load]),
+      ),
     [snapshot.loads],
   );
 
@@ -131,9 +151,9 @@ export function CoordinatorDashboard({
     const map = new Map<string, number>();
     for (const s of snapshot.sites) {
       const load = loadsBySite.get(s.site);
-      const activeUnits =
-        load && load.status !== 'CLOSED' && load.status !== 'CANCELLED' ? load.units : 0;
-      map.set(s.site, activeUnits);
+      const reservedUnits =
+        load && (load.status === 'OPEN' || load.status === 'CLAIMED') ? load.units : 0;
+      map.set(s.site, reservedUnits);
     }
     return map;
   }, [snapshot.sites, loadsBySite]);
@@ -264,11 +284,11 @@ export function CoordinatorDashboard({
           const delta = c.after - c.before;
           if (delta < 0) {
             lines.push(
-              `${t('v1.ledger.released')} ${Math.abs(delta)} (${t('coord.siteLabel', { site: c.site })}).`,
+              `${t('v1.ledger.released')} ${formatUnitsAndPacks(Math.abs(delta), snapshotResource, packSize, t)} (${t('coord.siteLabel', { site: c.site })}).`,
             );
           } else if (delta > 0) {
             lines.push(
-              `${t('v1.ledger.reserved')} ${delta} (${t('coord.siteLabel', { site: c.site })}).`,
+              `${t('v1.ledger.reserved')} ${formatUnitsAndPacks(delta, snapshotResource, packSize, t)} (${t('coord.siteLabel', { site: c.site })}).`,
             );
           }
         }
@@ -278,7 +298,6 @@ export function CoordinatorDashboard({
       setApprovedReceipt({
         version: receipt.version,
         summaryLines: lines,
-        balanceSummary: t('coord.msg.approved', { version: receipt.version }),
       });
       setStatusMessage(t('coord.msg.approved', { version: receipt.version }));
       await invalidateRound();
@@ -309,6 +328,7 @@ export function CoordinatorDashboard({
             ? { ...prev, staleError: msg }
             : prev,
         );
+        window.requestAnimationFrame(() => proposalHeadingRef.current?.focus());
         await invalidateRound();
       }
     },
@@ -323,7 +343,6 @@ export function CoordinatorDashboard({
       setApprovedReceipt({
         version: snapshot.version,
         summaryLines: [],
-        balanceSummary: t('coord.msg.approved', { version: snapshot.version }),
       });
     }
   };
@@ -410,12 +429,13 @@ export function CoordinatorDashboard({
     for (const s of sortedSites) {
       const res = reservedBySite.get(s.site) ?? 0;
       const outstanding = Math.max(0, s.need - s.delivered);
-      if (outstanding >= s.minimum && res === 0) {
+      const status = loadsBySite.get(s.site)?.status;
+      if (outstanding >= s.minimum && res === 0 && status !== 'OUT' && status !== 'RETURN_DUE') {
         return s;
       }
     }
     return null;
-  }, [sortedSites, reservedBySite]);
+  }, [sortedSites, reservedBySite, loadsBySite]);
 
   const packBlockedSite = useMemo(() => {
     if (!activeProposal) return null;
@@ -427,6 +447,22 @@ export function CoordinatorDashboard({
     }
     return null;
   }, [activeProposal, sortedSites]);
+
+  const previewExplanation = (() => {
+    const release = actionableChanges.find((change) => change.after < change.before);
+    const reserve = actionableChanges.find((change) => change.after > change.before);
+    if (packSize > 1 || actionableChanges.length !== 2 || !release || !reserve) return null;
+    const fromSite = sortedSites.find((site) => site.site === release.site);
+    const toSite = sortedSites.find((site) => site.site === reserve.site);
+    if (!fromSite || !toSite || reserve.before !== 0 || reserve.after !== toSite.minimum) return null;
+    return t('v1.decision.transferReason', {
+      fromSite: fromSite.site,
+      need: fromSite.need,
+      release: release.before - release.after,
+      toSite: toSite.site,
+      minimum: toSite.minimum,
+    });
+  })();
 
   // Build exact approval dialog body
   const approveDialogBody = useMemo(() => {
@@ -503,37 +539,58 @@ export function CoordinatorDashboard({
     [snapshot.loads],
   );
 
+  const scrollToSection = (section: 'allocation' | 'ledger') => {
+    requestAnimationFrame(() => {
+      const target = document.getElementById(section);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start' });
+    });
+  };
+
+  useEffect(() => {
+    const onPop = () => {
+      const view = new URLSearchParams(location.search).get('view');
+      const section = view === 'dispatch' || view === 'ledger' ? view : 'allocation';
+      setActiveNav(section);
+      if (view === 'ledger') scrollToSection('ledger');
+    };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, []);
+
   const navigateToSection = (section: 'allocation' | 'dispatch' | 'ledger') => {
     setActiveNav(section);
     setMobileMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (section === 'dispatch') {
-        url.searchParams.set('view', 'dispatch');
-      } else {
-        url.searchParams.delete('view');
-        url.searchParams.delete('tab');
-        url.searchParams.delete('task');
-      }
-      window.history.replaceState(null, '', url.toString());
-    }
+    const url = new URL(location.href);
+    if (section === 'allocation') url.searchParams.delete('view');
+    else url.searchParams.set('view', section);
     if (section !== 'dispatch') {
-      window.setTimeout(() => {
-        const target = document.getElementById(section);
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        target?.focus();
-      }, 0);
+      url.searchParams.delete('tab');
+      url.searchParams.delete('task');
     }
+    if (url.href !== location.href) history.pushState(null, '', url);
+    if (section !== 'dispatch') scrollToSection(section);
+    else window.scrollTo(0, 0);
   };
 
+  const allocationTone = stockBalanceMismatch
+    ? 'error'
+    : isProposalStale || (heldSite && !actionableChanges.length)
+      ? 'attention'
+      : approvedReceipt
+        ? 'approved'
+        : activeProposal && actionableChanges.length
+          ? 'preview'
+          : 'default';
+
   return (
-    <div className="v1-shell">
+    <SidebarProvider className="v1-shell">
       <a className="skip-link" href="#allocation">
         {t('v1.skipToContent')}
       </a>
 
       {/* 208px Midnight Navigation Rail */}
-      <aside className={`v1-rail ${mobileMenuOpen ? 'open' : ''}`} aria-label="Primary navigation">
+      <Sidebar collapsible="none" role="complementary" className={`v1-rail ${mobileMenuOpen ? 'open' : ''}`} aria-label="Primary navigation">
         <div className="v1-rail-brand">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <rect x="2" y="2" width="7" height="7" rx="1.5" fill="#DDEEFF" />
@@ -581,12 +638,13 @@ export function CoordinatorDashboard({
             <span>{t('v1.nav.ledger')}</span>
           </a>
         </nav>
-      </aside>
+      </Sidebar>
 
       <div className="v1-main-column">
         {/* 64px Header */}
         <header className="v1-header">
           <div className="v1-header-left">
+            <WorkspaceBack onBack={onHome} />
             <button
               type="button"
               className="v1-mobile-menu-btn"
@@ -596,26 +654,26 @@ export function CoordinatorDashboard({
               {t('v1.nav.menuBtn')}
             </button>
             <h1 className="v1-page-title">
-              {activeNav === 'dispatch' ? t('v2.header.title') : t('v1.brand')}
+              {activeNav === 'dispatch' ? t('v2.header.title') : t('v1.roundTitle')}
             </h1>
             {onSwitchResource && activeNav !== 'dispatch' && (
               <label className="v3-resource-control">
                 <span>{t('v3.resourceLabel')}</span>
-                <select
+                <NativeSelect
                   className="v3-resource-select"
                   value={snapshotResource}
                   onChange={(e) => handleResourceSelect(e.target.value as ResourceKind)}
                 >
-                  <option value="blankets">{t('v3.resource.blankets')}</option>
-                  <option value="hygiene_kits">{t('v3.resource.hygiene_kits')}</option>
-                </select>
+                  <NativeSelectOption value="blankets">{t('v3.resource.blankets')}</NativeSelectOption>
+                  <NativeSelectOption value="hygiene_kits">{t('v3.resource.hygiene_kits')}</NativeSelectOption>
+                </NativeSelect>
               </label>
             )}
           </div>
 
           <div className="v1-header-right">
-            <span className="v1-badge-sim">{t('badge.simulated')}</span>
-            <span className="v1-badge-role">{t('role.coordinator')}</span>
+            <Badge className="v1-badge-sim">{t('start.sandbox')}</Badge>
+            <Badge className="v1-badge-role">{t('role.coordinator')}</Badge>
             <span className="v1-header-meta tabular-nums">
               v{snapshot.version} ·{' '}
               {syncStatus.lastRefreshMs ? formatIstTime(syncStatus.lastRefreshMs, locale) : '—'}
@@ -664,26 +722,23 @@ export function CoordinatorDashboard({
           )}
 
           {syncBlockMsg && (
-            <div className="alert alert-warn" role="status">
-              {syncBlockMsg}
-            </div>
+            <Alert className="alert alert-warn" role="status">{syncBlockMsg}</Alert>
           )}
 
           {errorBanner && (
-            <div className="alert alert-error" role="alert">
-              {errorBanner}
-            </div>
+            <Alert className="alert alert-error" role="alert">{errorBanner}</Alert>
           )}
 
           {activeNav === 'dispatch' ? (
             <DispatchView
+              visible={visible}
               session={session}
               snapshot={snapshot}
               syncStatus={syncStatus}
               onAnnouncement={setStatusMessage}
             />
           ) : (
-            <div className="v1-sheet-card">
+            <div className="v1-sheet-card allocation-worksheet">
             {/* Section 1: Allocation / Proposal Review */}
             <section
               id="allocation"
@@ -702,29 +757,30 @@ export function CoordinatorDashboard({
                     {approvedReceipt
                       ? t('v1.status.approved')
                       : activeProposal
-                        ? t('coord.proposalHeading')
+                        ? t('v1.proposal.reviewHeading')
                         : t('v1.bar.liveAllocation')}
                   </h2>
 
+                  {editNeedMutation.isSuccess && !proposalState && !approvedReceipt &&
+                    !stockBalanceMismatch && !previewError && (
+                    <Badge className="v1-status-pill v1-status-pill--updated">
+                      {t('v1.status.needUpdated')}
+                    </Badge>
+                  )}
                   {stockBalanceMismatch && (
-                    <span className="v1-status-pill v1-status-pill--error">
+                    <Badge className="v1-status-pill v1-status-pill--error">
                       {t('v1.status.balanceReview')}
-                    </span>
+                    </Badge>
                   )}
                   {!stockBalanceMismatch && isProposalStale && (
-                    <span className="v1-status-pill v1-status-pill--stale">
+                    <Badge className="v1-status-pill v1-status-pill--stale">
                       {t('v1.status.stale')}
-                    </span>
+                    </Badge>
                   )}
                   {!stockBalanceMismatch && activeProposal && actionableChanges.length > 0 && (
-                    <span className="v1-status-pill v1-status-pill--pending">
+                    <Badge className="v1-status-pill v1-status-pill--pending">
                       {t('v1.status.pendingApproval')}
-                    </span>
-                  )}
-                  {!stockBalanceMismatch && approvedReceipt && (
-                    <span className="v1-status-pill v1-status-pill--approved">
-                      ✓ {t('v1.status.approved')}
-                    </span>
+                    </Badge>
                   )}
                 </div>
 
@@ -740,14 +796,21 @@ export function CoordinatorDashboard({
                 </span>
               </div>
 
-              <div className="v1-proposal-split">
+              <div
+                className="v1-proposal-split"
+                data-tone={allocationTone}
+                data-preview={Boolean(activeProposal && actionableChanges.length > 0 && !isProposalStale)}
+              >
                 <div className="v1-bars-col">
                   <StockComparisonBar
-                    label={t('v1.bar.liveAllocation')}
+                    label={t('v1.bar.currentStock')}
+                    showFlow={!activeProposal || isProposalStale || actionableChanges.length === 0}
                     totalReceived={snapshot.stock.received}
                     sites={sortedSites}
                     reservedBySite={reservedBySite}
                     available={snapshot.stock.available}
+                    inTransit={snapshot.stock.inTransit}
+                    delivered={snapshot.stock.delivered}
                   />
 
                   {activeProposal && actionableChanges.length > 0 && !isProposalStale && (
@@ -757,6 +820,8 @@ export function CoordinatorDashboard({
                       sites={sortedSites}
                       reservedBySite={projectedBySite}
                       available={activeProposal.availableAfter}
+                      inTransit={snapshot.stock.inTransit}
+                      delivered={snapshot.stock.delivered}
                       projected
                     />
                   )}
@@ -840,12 +905,14 @@ export function CoordinatorDashboard({
                   ) : approvedReceipt ? (
                     <>
                       <div>
-                        <h3 className="v1-decision-headline">{t('v1.status.approved')}</h3>
                         {approvedReceipt.summaryLines.map((line, i) => (
                           <p key={i} className="v1-decision-body">
                             {line}
                           </p>
                         ))}
+                        <p className="v1-decision-body">
+                          {t('coord.available')}: {formatUnitsAndPacks(snapshot.stock.available, snapshotResource, packSize, t)}
+                        </p>
                       </div>
                       <div className="v1-decision-actions">
                         <div className="btn-row">
@@ -920,16 +987,16 @@ export function CoordinatorDashboard({
                                 if (packSize > 1) {
                                   const packs = Math.floor(Math.abs(delta) / packSize);
                                   const verb =
-                                    delta < 0 ? t('v1.ledger.released') : t('v1.ledger.reserved');
+                                    delta < 0 ? t('v1.proposal.release') : t('v1.proposal.reserve');
                                   return `${verb} ${packs} ${formatPackWord(packs, t)}`;
                                 }
                                 return delta < 0
-                                  ? `${t('v1.ledger.released')} ${Math.abs(delta)}`
-                                  : `${t('v1.ledger.reserved')} ${delta}`;
+                                  ? `${t('v1.proposal.release')} ${Math.abs(delta)}`
+                                  : `${t('v1.proposal.reserve')} ${delta}`;
                               })
                               .join(' · ')}
                           </h3>
-                          <p className="v1-decision-body">{approveDialogBody}</p>
+                          <p className="v1-decision-body">{previewExplanation ?? approveDialogBody}</p>
                         </div>
                         <div className="v1-decision-actions">
                           <button
@@ -1008,88 +1075,97 @@ export function CoordinatorDashboard({
               </div>
 
               <div className="v1-table-wrap">
-                <table ref={siteTableRef} tabIndex={-1} className="v1-site-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('v1.table.colSite')}</th>
-                      <th scope="col" className="num">
+                <Table ref={siteTableRef} tabIndex={-1} className="v1-site-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">{t('v1.table.colSite')}</TableHead>
+                      <TableHead scope="col" className="num">
                         {packSize > 1
                           ? t('v3.table.needWithUnit', {
                               unit: formatUnitWord(snapshotResource, 2, t),
                             })
                           : t('v1.table.colConfirmedNeed')}
-                      </th>
-                      <th scope="col" className="num">
+                      </TableHead>
+                      <TableHead scope="col" className="num">
                         {t('v1.table.colReservedNow')}
-                      </th>
+                      </TableHead>
                       {activeProposal && !isProposalStale ? (
                         <>
-                          <th scope="col" className="num">
+                          <TableHead scope="col" className="num">
                             {t('v1.table.colProposed')}
-                          </th>
+                          </TableHead>
                           {packSize > 1 && (
-                            <th scope="col" className="num">
+                            <TableHead scope="col" className="num">
                               {t('v3.table.colPacks')}
-                            </th>
+                            </TableHead>
                           )}
-                          <th scope="col" className="num">
+                          <TableHead scope="col" className="num">
                             {t('v1.table.colChange')}
-                          </th>
+                          </TableHead>
                         </>
                       ) : (
                         <>
                           {packSize > 1 && (
-                            <th scope="col" className="num">
+                            <TableHead scope="col" className="num">
                               {t('v3.table.colPacks')}
-                            </th>
+                            </TableHead>
                           )}
-                          <th scope="col">{t('v1.table.colStatus')}</th>
+                          <TableHead scope="col">{t('v1.table.colStatus')}</TableHead>
                         </>
                       )}
-                      <th scope="col">{t('v1.table.colAction')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                      <TableHead scope="col">{t('v1.table.colAction')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {sortedSites.map((site) => {
                       const reservedNow = reservedBySite.get(site.site) ?? 0;
                       const outstanding = Math.max(0, site.need - site.delivered);
-                      const isHeld = outstanding >= site.minimum && reservedNow === 0;
-                      const isCovered = reservedNow >= outstanding && outstanding > 0;
+                      const load = loadsBySite.get(site.site);
+                      const hasActiveTrip = load?.status === 'OUT' || load?.status === 'RETURN_DUE';
+                      const onTheWay = load?.status === 'OUT' ? load.toDeliver : 0;
+                      const isHeld = outstanding >= site.minimum && reservedNow === 0 && !hasActiveTrip;
+                      const isCovered = reservedNow + onTheWay >= outstanding;
                       const proposalChange = changesBySite.get(site.site);
                       const delta = proposalChange
                         ? proposalChange.after - proposalChange.before
                         : 0;
 
                       return (
-                        <tr key={site.site} className={isHeld ? 'has-subline' : undefined}>
-                          <td>
+                        <TableRow key={site.site} className={isHeld ? 'has-subline' : undefined}>
+                          <TableCell>
                             <div className="v1-site-name-cell">
                               <div className="v1-site-name-row">
                                 <strong>{t('coord.siteLabel', { site: site.site })}</strong>
-                                {isHeld && (
-                                  <span className="v1-status-pill v1-status-pill--held">
+                                {isHeld && activeProposal && !isProposalStale && (
+                                  <Badge className="v1-status-pill v1-status-pill--held">
                                     {t('v1.status.held')}
-                                  </span>
+                                  </Badge>
                                 )}
                               </div>
+                              {onTheWay > 0 && (
+                                <span className="v1-site-subline">{t('ledger.transitShort', { count: onTheWay })}</span>
+                              )}
+                              {site.delivered > 0 && (
+                                <span className="v1-site-subline">{t('coord.delivered')}: {site.delivered}</span>
+                              )}
                               {isHeld && (
                                 <span className="v1-site-subline">
                                   {t('v1.table.minInOneTrip', { min: site.minimum })}
                                 </span>
                               )}
                             </div>
-                          </td>
-                          <td className="num">{site.need}</td>
-                          <td className="num">{reservedNow}</td>
+                          </TableCell>
+                          <TableCell className="num">{site.need}</TableCell>
+                          <TableCell className="num">{reservedNow}</TableCell>
                           {activeProposal && !isProposalStale ? (
                             <>
-                              <td className="num">{proposalChange?.after ?? reservedNow}</td>
+                              <TableCell className="num">{proposalChange?.after ?? reservedNow}</TableCell>
                               {packSize > 1 && (
-                                <td className="num">
+                                <TableCell className="num">
                                   {Math.floor((proposalChange?.after ?? reservedNow) / packSize)}
-                                </td>
+                                </TableCell>
                               )}
-                              <td className="num">
+                              <TableCell className="num">
                                 <span
                                   className={
                                     delta > 0
@@ -1101,25 +1177,23 @@ export function CoordinatorDashboard({
                                 >
                                   {delta > 0 ? `+${delta}` : delta < 0 ? `−${Math.abs(delta)}` : '0'}
                                 </span>
-                              </td>
+                              </TableCell>
                             </>
                           ) : (
                             <>
                               {packSize > 1 && (
-                                <td className="num">{Math.floor(reservedNow / packSize)}</td>
+                                <TableCell className="num">{Math.floor(reservedNow / packSize)}</TableCell>
                               )}
-                              <td>
+                              <TableCell>
                                 {isHeld
-                                  ? t('v1.status.held')
+                                  ? <Badge className="v1-status-pill v1-status-pill--held">{t('v1.status.held')}</Badge>
                                   : isCovered
                                     ? t('v1.status.covered')
-                                    : outstanding > 0
-                                      ? t('v1.status.short')
-                                      : t('v1.status.covered')}
-                              </td>
+                                    : t('v1.status.short')}
+                              </TableCell>
                             </>
                           )}
-                          <td>
+                          <TableCell>
                             <button
                               ref={(el) => {
                                 editTriggerRefs.current[site.site] = el;
@@ -1136,12 +1210,12 @@ export function CoordinatorDashboard({
                             >
                               {t('v1.table.editNeedBtn')}
                             </button>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             </section>
 
@@ -1198,6 +1272,7 @@ export function CoordinatorDashboard({
 
       {editingSite && (
         <EditNeedSheet
+          visible={visible}
           site={editingSite}
           reservedNow={reservedBySite.get(editingSite.site) ?? 0}
           resource={snapshotResource}
@@ -1220,7 +1295,7 @@ export function CoordinatorDashboard({
         />
       )}
 
-      {showApproveDialog && activeProposal && (
+      {visible && showApproveDialog && activeProposal && (
         <ApproveAlertDialog
           bodyText={approveDialogBody}
           isApproving={approveMutation.isPending}
@@ -1240,6 +1315,6 @@ export function CoordinatorDashboard({
           }}
         />
       )}
-    </div>
+    </SidebarProvider>
   );
 }

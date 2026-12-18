@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 import pytest
 
 
@@ -35,6 +35,7 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
         try:
             # 1. Coordinator starts demo round
             coord.goto(base_url, wait_until="networkidle")
+            coord.get_by_role("tab", name="Blankets · Prioritize across three sites").click()
             coord.get_by_role("button", name="Start Demo (Night Hub · 30 blankets)").click()
 
             coord.get_by_text("Simulated data").first.wait_for(timeout=10000)
@@ -124,7 +125,7 @@ def test_e2e_30_blanket_golden_scenario_and_accessibility(live_servers: str) -> 
 
             v1.get_by_role("button", name="Confirm Updated Instruction").click()
             v1.get_by_text("Instruction acknowledged.").first.wait_for(timeout=10000)
-            assert not deliver_btn.is_disabled()
+            expect(deliver_btn).to_be_enabled(timeout=10000)
             deliver_btn.click()
             v1.get_by_role("alertdialog").get_by_role("button", name="Confirm delivery").click()
 
@@ -208,7 +209,12 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
         try:
             # 1. Coordinator creates custom V2 round: 6 received, capacity 4, P2 weight 5 > P1 weight 1
             coord.goto(base_url, wait_until="networkidle")
-            coord.get_by_role("tab", name="Custom Round").click()
+            policy = coord.locator(".policy-editor")
+            assert policy.get_attribute("open") is None
+            coord.get_by_role("button", name="Create a relief round").press("Enter")
+            expect(coord.get_by_role("heading", name="Starting inventory")).to_be_focused()
+            assert coord.get_by_role("tab", name="Custom Round").get_attribute("aria-selected") == "true"
+            policy.locator("summary").click()
             coord.locator("#custom-received").fill("6")
             coord.locator("#custom-capacity").fill("4")
             coord.locator("#custom-weight-1").fill("1")
@@ -247,15 +253,15 @@ def test_e2e_v2_policy_capacity_weight_and_bilingual_hindi(live_servers: str) ->
             v1.get_by_role("button", name="Confirm delivery").wait_for(timeout=10000)
 
             # 4. Switch both Coordinator and V1 to Hindi via keyboard/focus and verify session preserved
-            coord_hi_btn = coord.get_by_role("button", name="हिन्दी")
-            coord_hi_btn.focus()
-            coord_hi_btn.press("Enter")
+            coord_language = coord.locator(".lang-select")
+            coord_language.focus()
+            coord_language.press("ArrowDown")
             coord.wait_for_function("document.documentElement.lang === 'hi'")
             coord.get_by_label("संसाधन").wait_for()
 
-            v1_hi_btn = v1.get_by_role("button", name="हिन्दी")
-            v1_hi_btn.focus()
-            v1_hi_btn.press("Enter")
+            v1_language = v1.locator(".lang-select")
+            v1_language.focus()
+            v1_language.press("ArrowDown")
             v1.wait_for_function("document.documentElement.lang === 'hi'")
             v1.get_by_role("button", name="वितरण की पुष्टि करें").wait_for(timeout=10000)
 

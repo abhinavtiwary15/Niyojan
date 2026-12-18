@@ -1,3 +1,5 @@
+import { Alert } from '@/components/ui/alert';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TabSession } from '../../api/auth';
@@ -134,6 +136,13 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
   };
 
   const isExporting = exportState.status === 'running';
+  const balanceSummary = t('v1.ledger.currentBalance', {
+    reserved: snapshot.stock.reserved,
+    available: snapshot.stock.available,
+    inTransit: snapshot.stock.inTransit,
+    delivered: snapshot.stock.delivered,
+    received: snapshot.stock.received,
+  });
 
   return (
     <section id="ledger" tabIndex={-1} className="v1-section" aria-labelledby="ledger-heading">
@@ -161,6 +170,11 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
         >
           {ledgerQuery.isFetching ? t('ledger.refreshingBtn') : t('ledger.refreshBtn')}
         </button>
+      </div>
+
+      <div className="v1-balance-strip tabular-nums">
+        <strong>{t('v1.ledger.balanceLabel')}</strong>
+        <span>{balanceSummary}</span>
       </div>
 
       <div className="export-panel" aria-label={t('export.heading')}>
@@ -215,9 +229,7 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
             <span className="muted">{t('export.cancelled')}</span>
           )}
           {exportState.status === 'error' && (
-            <div className="alert alert-error" role="alert">
-              {exportState.message}
-            </div>
+            <Alert className="alert alert-error" role="alert">{exportState.message}</Alert>
           )}
         </div>
       </div>
@@ -238,27 +250,16 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
 
       {(() => {
         const approveEvents = events.filter((e) => e.kind === 'APPROVE');
-        const balanceSummary = t('v1.ledger.currentBalance', {
-          reserved: snapshot.stock.reserved,
-          available: snapshot.stock.available,
-          inTransit: snapshot.stock.inTransit,
-          delivered: snapshot.stock.delivered,
-          received: snapshot.stock.received,
-        });
 
         if (events.length === 0 && !ledgerQuery.isLoading) {
           return (
             <div style={{ marginTop: 12 }}>
               <p className="muted">{t('v1.ledger.emptyMovements')}</p>
-              <div className="v1-balance-strip tabular-nums">
-                <strong>{t('v1.ledger.balanceLabel')}</strong>
-                <span>{balanceSummary}</span>
-              </div>
             </div>
           );
         }
 
-        const displayGroups: EventItem[] = approveEvents.length > 0 ? approveEvents : events;
+        const displayGroups: EventItem[] = events;
 
         return (
           <div style={{ marginTop: 12 }}>
@@ -278,51 +279,56 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
                   ref={idx === 0 ? newestGroupRef : undefined}
                   tabIndex={idx === 0 ? -1 : undefined}
                   className="v1-ledger-group"
+                  data-event={evt.kind}
                 >
                   <div className="v1-ledger-group-head">
                     <span>
-                      <strong>v{evt.version}</strong> · {evt.kind} · {evt.actor}
+                      <strong className="ledger-event-name">{t(`event.${evt.kind}`)}</strong>
+                      <span className="ledger-event-meta">v{evt.version} · {evt.actor === 'coordinator'
+                        ? t('role.coordinator')
+                        : t('role.volunteer', { actor: evt.actor.toUpperCase() })}</span>
                     </span>
                     <span className="tabular-nums">{formatIstDateTime(evt.at, locale)}</span>
                   </div>
                   {movements && movements.length > 0 ? (
-                    <table className="v1-ledger-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">{t('v1.ledger.colMovement')}</th>
-                          <th scope="col">{t('coord.colSite')}</th>
-                          <th scope="col" className="num">
+                    <Table className="v1-ledger-table">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead scope="col">{t('v1.ledger.colMovement')}</TableHead>
+                          <TableHead scope="col">{t('coord.colSite')}</TableHead>
+                          <TableHead scope="col" className="num">
                             {resourceType === 'hygiene_kits'
                               ? t('v1.ledger.colKits')
                               : t('v1.ledger.colBlankets')}
-                          </th>
-                          <th scope="col" className="num">
+                          </TableHead>
+                          <TableHead scope="col" className="num">
                             {t('v1.ledger.colAvailableAfter')}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {movements.map((m, mIdx) => (
-                          <tr key={`${evt.eventId}-${mIdx}`}>
-                            <td>
+                          <TableRow key={`${evt.eventId}-${mIdx}`}>
+                            <TableCell>
                               {m.action === 'RELEASE'
                                 ? t('v1.ledger.released')
                                 : t('v1.ledger.reserved')}
-                            </td>
-                            <td>{t('coord.siteLabel', { site: m.site })}</td>
-                            <td className="num">
+                            </TableCell>
+                            <TableCell>{t('coord.siteLabel', { site: m.site })}</TableCell>
+                            <TableCell className="num">
                               {packSize > 1
                                 ? formatUnitsAndPacks(m.units, resourceType, packSize, t)
                                 : m.units}
-                            </td>
-                            <td className="num">{m.availableAfter}</td>
-                          </tr>
+                            </TableCell>
+                            <TableCell className="num">{m.availableAfter}</TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
                   ) : (
                     <div style={{ padding: '10px 12px' }}>
                       <p className="ledger-details">{evt.details}</p>
+                      {evt.kind === 'RETURN' && <p className="muted ledger-return-note">{t('stock.returnNote')}</p>}
                       <div className="ledger-stock" style={{ marginTop: 4 }}>
                         <span>{t('ledger.availShort', { count: evt.stock.available })}</span>
                         <span>{t('ledger.resShort', { count: evt.stock.reserved })}</span>
@@ -335,10 +341,6 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
               );
             })}
 
-            <div className="v1-balance-strip tabular-nums">
-              <strong>{t('v1.ledger.balanceLabel')}</strong>
-              <span>{balanceSummary}</span>
-            </div>
           </div>
         );
       })()}

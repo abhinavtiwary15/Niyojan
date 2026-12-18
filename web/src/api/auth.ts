@@ -45,8 +45,9 @@ export async function sha256Hex(asciiToken: string): Promise<string> {
 }
 
 export function buildVolunteerUrl(roundId: string, token: string): string {
-  const base = `${window.location.origin}${window.location.pathname}${window.location.search}`;
-  return `${base}#roundId=${encodeURIComponent(roundId)}&token=${encodeURIComponent(token)}`;
+  const invite = new URL(window.location.pathname, window.location.origin);
+  invite.hash = new URLSearchParams({ roundId, token }).toString();
+  return invite.toString();
 }
 
 export async function prepareCreateDraft(initial: CreateInitial): Promise<PendingCreateDraft> {
@@ -101,7 +102,8 @@ export function parseAndClearFragmentSession(): TabSession | null {
     return null;
   }
 
-  const cleanUrl = `${window.location.pathname}${window.location.search}`;
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.hash = '';
   window.history.replaceState(null, '', cleanUrl);
 
   const params = new URLSearchParams(rawHash.slice(1));
@@ -111,6 +113,12 @@ export function parseAndClearFragmentSession(): TabSession | null {
   if (!UUID_RE.test(roundId) || token.length < 16) {
     cachedFragmentSession = null;
     return null;
+  }
+
+  // Older invites created from round setup carried the coordinator's route.
+  if (cleanUrl.searchParams.get('screen') === 'home') {
+    for (const key of ['screen', 'view', 'tab', 'task']) cleanUrl.searchParams.delete(key);
+    window.history.replaceState(null, '', cleanUrl);
   }
 
   cachedFragmentSession = {

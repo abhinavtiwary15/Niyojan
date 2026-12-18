@@ -156,24 +156,44 @@ docker rm -f niyojan-dynamodb-local
 
 ### 5. Run Locally for Manual Demo Rehearsal
 
-Open two terminals:
+Use two terminals from the repository root. The preview uses port 4185 and proxies /v1 to port 8765. This leaves port 8000 available for DynamoDB Local. The Python preview API stores rounds in memory and starts empty on restart.
 
-**Terminal 1 — Local Python HTTP API v2 server (`http://127.0.0.1:8000`)**
+**Terminal 1 · Python API**
+
 ```powershell
-# Windows PowerShell
-$env:PYTHONPATH = "backend\src"
-.\.venv\Scripts\python.exe -m local_server --port 8000
+$env:PYTHONPATH = (Resolve-Path backend/src).Path
+.\.venv\Scripts\python.exe -m local_server --host 127.0.0.1 --port 8765
 ```
+
 ```bash
-# Linux / macOS
-PYTHONPATH=backend/src .venv/bin/python -m local_server --port 8000
+PYTHONPATH=backend/src .venv/bin/python -m local_server --host 127.0.0.1 --port 8765
 ```
 
-**Terminal 2 — Vite Dev Server (`http://localhost:5173`, proxies `/v1` to `127.0.0.1:8000`)**
+**Terminal 2 · Production preview**
+
 ```powershell
-# Windows PowerShell / bash
+Set-Location web
+Remove-Item Env:VITE_API_BASE_URL -ErrorAction SilentlyContinue
+$env:VITE_DEV_API_TARGET = "http://127.0.0.1:8765"
+npm.cmd run build -- --mode local-preview
+npm.cmd run preview -- --host 127.0.0.1 --port 4185 --strictPort
+```
+
+```bash
 cd web
-npm run dev
+unset VITE_API_BASE_URL
+export VITE_DEV_API_TARGET=http://127.0.0.1:8765
+npm run build -- --mode local-preview
+npm run preview -- --host 127.0.0.1 --port 4185 --strictPort
+```
+
+Open [the local preview](http://127.0.0.1:4185). For hot reload use `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` in Terminal 2 with the same proxy target. Use the production preview to test the service worker.
+
+If the preview shows Internal Server Error, run this PowerShell probe from a third terminal. Both requests should return 400 for the deliberately invalid round ID. A timeout on the first request means the Python API is unreachable. A 400 on the first and 500 on the second means the preview is failing to proxy to that API.
+
+```powershell
+curl.exe -i http://127.0.0.1:8765/v1/rounds/not-a-uuid
+curl.exe -i http://127.0.0.1:4185/v1/rounds/not-a-uuid
 ```
 
 ---
@@ -191,7 +211,7 @@ During an active coordinator session (before round expiry), the **Audit Ledger**
 
 ## Multilingual Support, Server-Backed Acknowledgement & Reliability
 
-- **Locale Registry (`web/src/i18n/registry.ts`)**: Supports English (`en`, `English`), Hindi (`hi`, `हिन्दी`), and Bengali (`bn`, `বাংলা`) with per-device independent preference (`localStorage`), `<html lang>` + `dir` management, `Intl` formatting in the explicit `Asia/Kolkata` (`IST`) round timezone, and a pluggable registry ready for Santali (`sat`) or additional locales. Language parity (`0` missing keys, matching placeholders, no English leakage) is verified by `web/src/i18n/messages.test.ts`.
+- **Language support**: English (`en`), Hindi (`hi`), Bengali (`bn`), Marathi (`mr`), and Tamil (`ta`) share a complete message catalog, a device-local preference, and IST timestamps. Marathi and Tamil ship with local script fonts in the offline app cache. Their translations are awaiting fluent-reader review, especially the pickup, delivery, return, and acknowledgement wording. Catalog coverage and placeholder parity are checked by `web/src/i18n/messages.test.ts`.
 - **Server-Backed Instruction Acknowledgement**: `POST /v1/rounds/{roundId}/loads/{loadId}/acknowledge` records `acknowledgedRevision`, `acknowledgedBy`, and `acknowledgedAt` on the load, appends an `ACK_INSTRUCTION` ledger event, and advances the round `version` (keeping `load.revision` unchanged for `deliver`/`return` compatibility, preserving contiguous `1..N` export versions, and keeping legacy loads without `instructionRevision` unblocked). Re-editing an `OUT` load advances `instructionRevision` so the UI returns to **Awaiting acknowledgement** while keeping prior `ACK_INSTRUCTION` events in the ledger.
 - **Offline / Stale Reconnect Guard & Coordinator Follow-Up**: When offline or when a snapshot is stale, the volunteer view preserves and displays the last confirmed instruction (`vN` + timestamp) and disables acknowledgement/stock actions until a fresh snapshot arrives. Coordinators can filter Dispatch by **Unacknowledged changes** and **Surplus due back**, and print a clean handoff summary (**Print handoff summary**, `@media print`).
 
@@ -204,6 +224,14 @@ During an active coordinator session (before round expiry), the **Audit Ledger**
 5. On Device 2 (`bn`), tap **আপডেট করা নির্দেশনা নিশ্চিত করুন** (`Confirm Updated Instruction`) and verify Device 1 updates to **Acknowledged** with an IST timestamp, then complete delivery (`5`) and surplus return (`3`).
 
 ---
+
+### Reopen a saved volunteer handoff offline
+
+1. On the HTTPS site, open the volunteer link while connected and select an active assignment. Click **Save handoff for offline use** once it appears.
+2. Keep the original volunteer link. With the network off, reopen that link in the same browser profile. The read-only card shows the last synced instructions and their timestamp. When the connection returns, the link resumes the live assignment and refreshes the saved card. Revised instructions still require acknowledgement in the live workflow.
+3. **Remove saved handoff** clears the card from the device. Saving another handoff in the same browser replaces the previous one. The saved details expire with the round. Volunteer tokens remain in tab memory. The service worker caches the production app files and serves a cached entry page offline while API requests go to the network.
+
+The offline card works in the production build. For a local check, use the production preview and the Playwright test in `tests/browser/test_offline_handoff.py`.
 
 ## AWS SAM Deployment & Teardown
 
@@ -231,7 +259,7 @@ sam deploy \
     TtlHours=8
 ```
 
-After deployment, note the `ApiBaseUrl` stack output (`https://<apiId>.execute-api.ap-south-1.amazonaws.com/demo`) and set `VITE_API_BASE_URL` when building `web/` for static hosting (e.g., AWS Amplify Hosting with SPA rewrite rules).
+For static hosting, append `/v1` to the SAM `ApiBaseUrl` output and set the result as `VITE_API_BASE_URL` before building `web/`. For example, use `https://<apiId>.execute-api.ap-south-1.amazonaws.com/demo/v1`. Rebuild after setting the variable. Verify that starting a round sends `POST /demo/v1/rounds` from the exact HTTPS origin configured in `AllowedOrigin`.
 
 ### Teardown
 

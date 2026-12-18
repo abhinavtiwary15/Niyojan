@@ -72,3 +72,34 @@ jobs:
       - name: Validate infra/template.yaml YAML syntax
         run: |
           .venv/bin/python -c "import yaml; CFN=type('CFN',(yaml.SafeLoader,),{}); [CFN.add_constructor('!'+t, lambda l,n: l.construct_scalar(n) if isinstance(n,yaml.ScalarNode) else l.construct_sequence(n) if isinstance(n,yaml.SequenceNode) else l.construct_mapping(n)) for t in ['Ref','Sub','GetAtt','If','Not','Equals','And','Or','Join','Select','Split','FindInMap','Base64','GetAZs','ImportValue']]; yaml.load(open('infra/template.yaml', encoding='utf-8'), Loader=CFN); print('YAML OK')"
+
+  sam-build:
+    name: Build AWS Lambda on Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up AWS SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: Build the SAM application
+        env:
+          SAM_CLI_TELEMETRY: '0'
+        run: |
+          sam build --template-file infra/template.yaml
+          test -f .aws-sam/build/template.yaml
+          test -f .aws-sam/build/NiyojanFunction/handler.py
+          tar -czf niyojan-sam-build.tar.gz -C .aws-sam build
+
+      - name: Upload the Linux SAM build
+        uses: actions/upload-artifact@v4
+        with:
+          name: niyojan-sam-linux-${{ github.sha }}
+          path: niyojan-sam-build.tar.gz
+          if-no-files-found: error

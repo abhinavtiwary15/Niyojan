@@ -83,6 +83,56 @@ def _stock_dict(state) -> dict[str, int]:
 
 
 @pytest.mark.integration
+def test_dynamodb_local_hygiene_kit_lifecycle(ddb_table) -> None:
+    _, handler = _make_repo_and_handler(ddb_table)
+    round_id, tokens = create_demo_round(handler, mode="design_v3_kits")
+    round_path = f"/rounds/{round_id}"
+
+    def request(method, suffix, body=None, *, role="coordinator", expected=200):
+        status, response = invoke_http(
+            handler, method, f"{round_path}{suffix}", body,
+            token=tokens[role], idem_key=str(uuid.uuid4()) if body is not None else None,
+        )
+        assert status == expected, response
+        return response
+
+    request("PUT", "/needs/A", {"version": 1, "need": 18})
+    proposal = request("POST", "/proposals", {"version": 2})
+    changes = {change["site"]: change for change in proposal["changes"]}
+    assert changes["A"]["after"] == 15
+    assert changes["A"]["remaining"] == 3
+    assert changes["A"]["reason"] == "RELEASE"
+    assert changes["B"]["after"] == 15
+    request("POST", f"/proposals/{proposal['proposalId']}/approve", {"version": 2})
+
+    approved = request("GET", "")
+    assert approved["stock"] == {
+        "received": 40, "available": 10, "reserved": 30, "inTransit": 0, "delivered": 0,
+    }
+    load = next(load for load in approved["loads"] if load["site"] == "B")
+    load_path = f"/loads/{load['loadId']}"
+    request("POST", f"{load_path}/claim", {"revision": load["revision"]}, role="v1")
+    request("POST", f"{load_path}/pickup", {"revision": load["revision"] + 1}, role="v1")
+    assert request("GET", "")["stock"] == {
+        "received": 40, "available": 10, "reserved": 15, "inTransit": 15, "delivered": 0,
+    }
+    request("POST", f"{load_path}/deliver", {"revision": load["revision"] + 2}, role="v1")
+
+    fresh_repo, _ = _make_repo_and_handler(ddb_table)
+    saved = fresh_repo.get_state(round_id)
+    assert saved is not None
+    assert (saved.resource_type, saved.pack_size) == ("hygiene_kits", 5)
+    assert saved.sites["B"].delivered == 15
+    assert _stock_dict(saved) == {
+        "received": 40, "available": 10, "reserved": 15, "inTransit": 0, "delivered": 15,
+    }
+    events, _ = fresh_repo.list_events(round_id, None, limit=100)
+    assert [event.kind for event in sorted(events, key=lambda event: event.version)] == [
+        "CREATE", "EDIT", "APPROVE", "CLAIM", "PICKUP", "DELIVER",
+    ]
+
+
+@pytest.mark.integration
 def test_dynamodb_local_50_claim_race(ddb_table) -> None:
     repo, handler = _make_repo_and_handler(ddb_table)
     round_id, tokens = create_demo_round(handler)

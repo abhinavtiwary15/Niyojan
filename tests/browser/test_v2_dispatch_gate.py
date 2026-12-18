@@ -24,8 +24,8 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> 
         try:
             # 1. Start design_v1, edit Site A -> 8, preview & approve -> Site A (8), Site B (15)
             coord.goto(base_url, wait_until="domcontentloaded")
-            coord.get_by_role("tab", name="V1 Night Round Demo (30 blankets · 2 sites)").click()
-            coord.get_by_role("button", name="Open V1 Night Round Demo").click()
+            coord.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
+            coord.get_by_role("button", name="Open Night Round Demo").click()
 
             coord.get_by_role("button", name="Edit need for Site A").click()
             coord.get_by_label("Confirmed blankets needed").fill("8")
@@ -101,6 +101,12 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> 
             confirm_pickup.press("Enter")
             v1.get_by_role("button", name="Confirm delivery").wait_for(timeout=10000)
             v1.screenshot(path=str(tmp_path / "v2-in-transit-1440.png"), full_page=True)
+            coord.get_by_role("link", name="Allocation").click()
+            legend = coord.locator(".v1-bar-legend")
+            for label in ("Site A 8", "Site B 0", "In Transit 15", "Delivered 0", "Available 7"):
+                legend.get_by_text(label, exact=True).wait_for(timeout=10000)
+            coord.get_by_text("8 reserved · 15 in transit · 0 delivered · 7 available = 30").wait_for()
+            assert coord.get_by_role("heading", name="Allocation approved", exact=True).count() == 0
 
             # 4. Using keyboard, V1 confirms delivery -> Delivered in Completed
             deliver_btn = v1.get_by_role("button", name="Confirm delivery")
@@ -120,6 +126,8 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> 
             # 5. Coordinator sees 8 reserved, 0 in transit, 15 delivered, 7 available = 30
             coord.get_by_role("link", name="Allocation").click()
             coord.get_by_text("8 reserved · 0 in transit · 15 delivered · 7 available = 30").wait_for(timeout=10000)
+            for label in ("Site A 8", "Site B 0", "In Transit 0", "Delivered 15", "Available 7"):
+                legend.get_by_text(label, exact=True).wait_for()
         finally:
             coord_ctx.close()
             v1_ctx.close()

@@ -19,8 +19,8 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
         try:
             # 1. Start design_v3_kits (40 kits, packSize=5, Site A 20, Site B 15, Available 20)
             coord.goto(base_url, wait_until="domcontentloaded")
-            coord.get_by_role("tab", name="V3 Hygiene Kits Demo (40 kits · 5/pack)").click()
-            coord.get_by_role("button", name="Open V3 Hygiene Kits Demo").click()
+            coord.get_by_role("tab", name="Hygiene kits · Allocate in whole packs").click()
+            coord.get_by_role("button", name="Open Hygiene Kits Demo").click()
 
             coord.get_by_text("Whole packs only · 5 kits per pack").wait_for(timeout=10000)
             coord.get_by_text("40 kits · 8 packs").first.wait_for(timeout=10000)
@@ -45,8 +45,8 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
             # 2. Resource switching between Hygiene kits and Blankets clears preview & prevents cross-resource leakage
             resource_select = coord.get_by_label("Resource")
             resource_select.select_option("blankets")
-            coord.get_by_role("tab", name="V1 Night Round Demo (30 blankets · 2 sites)").click()
-            coord.get_by_role("button", name="Open V1 Night Round Demo").click()
+            coord.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
+            coord.get_by_role("button", name="Open Night Round Demo").click()
             coord.get_by_role("button", name="Edit need for Site A").click()
             coord.get_by_label("Confirmed blankets needed").fill("8")
             coord.get_by_role("button", name="Save confirmed need").click()
@@ -67,7 +67,7 @@ def test_v3_resource_reuse_pack_constraints_and_screenshots(live_servers: str, t
             # 3. Switch to Hygiene kits in Hindi at 360x780 -> capture v3-kits-hindi-360.png
             coord.get_by_label("Resource").select_option("hygiene_kits")
             coord.get_by_text("Whole packs only · 5 kits per pack").wait_for(timeout=10000)
-            coord.get_by_role("button", name="हिन्दी").click()
+            coord.locator(".lang-select").select_option("hi")
             coord.wait_for_function("document.documentElement.lang === 'hi'")
             coord.set_viewport_size({"width": 360, "height": 780})
             overflow = coord.evaluate("document.documentElement.scrollWidth > window.innerWidth")

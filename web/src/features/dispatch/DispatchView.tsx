@@ -1,3 +1,4 @@
+import { pushWorkspaceEntry, replaceWorkspaceEntry } from '../../ui/workspaceHistory';
 import { WorkspaceBack } from '../../ui/WorkspaceBack';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert } from '@/components/ui/alert';
@@ -98,8 +99,8 @@ function syncDispatchQueryParams(tab: DispatchTab, taskId: string | null, push =
     url.searchParams.delete('task');
   }
   if (url.href === location.href) return;
-  if (push) history.pushState(null, '', url);
-  else history.replaceState(null, '', url);
+  if (push) pushWorkspaceEntry(url);
+  else replaceWorkspaceEntry(url);
 }
 
 function isLoadUnacknowledged(load: Load): boolean {
@@ -207,8 +208,8 @@ export function DispatchView({
       setSelectedTaskId(route.task);
       setDetailError(null);
     };
-    addEventListener('popstate', onPop);
-    return () => removeEventListener('popstate', onPop);
+    addEventListener('workspacepopstate', onPop);
+    return () => removeEventListener('workspacepopstate', onPop);
   }, [isCoordinator]);
 
   const queueRef = useRef<HTMLDivElement>(null);
@@ -253,7 +254,8 @@ export function DispatchView({
           return apiClient.acknowledgeLoad(session.roundId, session.token, loadId, body, key);
       }
     },
-    onSuccess: async (receipt, vars) => {
+    onMutate: () => location.href,
+    onSuccess: async (_receipt, vars, submittedFrom) => {
       delete actionKeyRef.current[vars.loadId];
       setPendingDialog(null);
       setDialogError(null);
@@ -264,7 +266,8 @@ export function DispatchView({
       baselineRevRef.current[vars.loadId] = nextRev;
       setConfirmedRev((prev) => ({ ...prev, [vars.loadId]: nextRev }));
 
-      if (vars.action === 'claim' && !isCoordinator) {
+      if (vars.action === 'claim' && !isCoordinator && location.href === submittedFrom) {
+        syncDispatchQueryParams('myTasks', vars.loadId, true);
         setActiveTab('myTasks');
         setSelectedTaskId(vars.loadId);
       } else if (vars.action === 'deliver' && !isCoordinator) {
@@ -278,7 +281,7 @@ export function DispatchView({
         return: t('vol.msg.return'),
         acknowledge: t('v2.ack.confirmedMsg'),
       };
-      const msg = `${labels[vars.action]} (v${receipt.version})`;
+      const msg = labels[vars.action];
       setLocalStatus(msg);
       onAnnouncement?.(msg);
       await refreshSnapshot();
@@ -563,7 +566,7 @@ export function DispatchView({
                           <TableCell className="v2-queue-cell">
                             {load.owner === 'none'
                               ? t('coord.unclaimed')
-                              : load.owner.toUpperCase()}
+                              : t('role.volunteer', { actor: load.owner === 'v2' ? 'B' : 'A' })}
                           </TableCell>
                         )}
                       </TableRow>
@@ -630,7 +633,7 @@ export function DispatchView({
 
                 {selectedLoad.status === 'OUT' && !(syncStatus.isStale && lastConfirmedSnapshot) && (
                   <div className="instruction-box">
-                    <div className="instruction-label">{t('vol.currentInstruction')} · v{snapshot.version}</div>
+                    <div className="instruction-label">{t('vol.currentInstruction')}</div>
                     {selectedLoad.toReturn > 0 && (
                       <dl className="instruction-comparison" data-updated={instructionNeedsAck} key={selectedLoad.instructionRevision}>
                         {(['toDeliver', 'toReturn'] as const).map(field => {
@@ -815,7 +818,7 @@ export function DispatchView({
                         : selectedLoad.owner === actor
                           ? t('v2.step.claimedByYou')
                           : t('v2.step.claimedByOther', {
-                              owner: selectedLoad.owner.toUpperCase(),
+                              owner: selectedLoad.owner === 'v2' ? 'B' : 'A',
                             })}
                     </span>
                   </li>

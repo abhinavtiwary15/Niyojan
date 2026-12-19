@@ -29,6 +29,7 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str, tmp_path
         try:
             # 1. Start the design_v1 2-site demo (30 blankets, Site A 20/20, Site B 15/0, Available 10)
             coord.goto(base_url, wait_until="networkidle")
+            coord.get_by_role("link", name="Explore a demo").first.click()
             coord.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
             coord.get_by_role("button", name="Open Night Round Demo").click()
 
@@ -166,6 +167,7 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str, tmp_path
             assert coord.locator(".v1-ledger-table tbody tr").count() == 2
 
             # Reload via coordinator URL and verify persistence
+            coord.on("dialog", lambda dialog: dialog.accept() if dialog.type == "beforeunload" else dialog.dismiss())
             coord.goto(coord_url, wait_until="domcontentloaded")
             coord.get_by_text("23 reserved · 0 in transit · 0 delivered · 7 available = 30").wait_for(timeout=10000)
             coord.locator(".v1-ledger-group").first.wait_for(timeout=10000)

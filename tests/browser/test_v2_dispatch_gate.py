@@ -24,6 +24,7 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> 
         try:
             # 1. Start design_v1, edit Site A -> 8, preview & approve -> Site A (8), Site B (15)
             coord.goto(base_url, wait_until="domcontentloaded")
+            coord.get_by_role("link", name="Explore a demo").first.click()
             coord.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
             coord.get_by_role("button", name="Open Night Round Demo").click()
 
@@ -38,8 +39,8 @@ def test_v2_dispatch_gate_and_screenshots(live_servers: str, tmp_path: Path) -> 
             coord.get_by_text("Allocation approved").first.wait_for(timeout=10000)
 
             # Extract V1 & V2 links before switching to Dispatch
-            v1_url = coord.get_by_role("link", name="Open V1 Tab").get_attribute("href")
-            v2_url = coord.get_by_role("link", name="Open V2 Tab").get_attribute("href")
+            v1_url = coord.get_by_role("link", name="Open Volunteer A Tab").get_attribute("href")
+            v2_url = coord.get_by_role("link", name="Open Volunteer B Tab").get_attribute("href")
             assert v1_url and "#roundId=" in v1_url and "&token=" in v1_url
             assert v2_url and "#roundId=" in v2_url and "&token=" in v2_url
 

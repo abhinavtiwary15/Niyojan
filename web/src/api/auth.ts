@@ -102,11 +102,12 @@ export function parseAndClearFragmentSession(): TabSession | null {
     return null;
   }
 
+  const params = new URLSearchParams(rawHash.slice(1));
+  if (!params.has('token') && !params.has('roundId')) return null;
   const cleanUrl = new URL(window.location.href);
   cleanUrl.hash = '';
-  window.history.replaceState(null, '', cleanUrl);
+  window.history.replaceState(window.history.state, '', cleanUrl);
 
-  const params = new URLSearchParams(rawHash.slice(1));
   const roundId = params.get('roundId')?.trim() ?? '';
   const token = params.get('token')?.trim() ?? '';
 
@@ -116,9 +117,9 @@ export function parseAndClearFragmentSession(): TabSession | null {
   }
 
   // Older invites created from round setup carried the coordinator's route.
-  if (cleanUrl.searchParams.get('screen') === 'home') {
-    for (const key of ['screen', 'view', 'tab', 'task']) cleanUrl.searchParams.delete(key);
-    window.history.replaceState(null, '', cleanUrl);
+  if (cleanUrl.searchParams.has('screen')) {
+    for (const key of ['screen', 'view', 'tab', 'task', 'setup', 'review']) cleanUrl.searchParams.delete(key);
+    window.history.replaceState(window.history.state, '', cleanUrl);
   }
 
   cachedFragmentSession = {

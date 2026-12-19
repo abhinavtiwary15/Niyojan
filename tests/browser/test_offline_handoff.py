@@ -30,6 +30,7 @@ def test_saved_handoff_reopens_and_refreshes_after_reconnect(
         volunteer_context = browser.new_context(viewport={"width": 360, "height": 780})
         try:
             coordinator.goto(production_servers)
+            coordinator.get_by_role("link", name="Explore a demo").first.click()
             coordinator.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
             coordinator.get_by_role("button", name="Open Night Round Demo").click()
 
@@ -44,12 +45,13 @@ def test_saved_handoff_reopens_and_refreshes_after_reconnect(
             coordinator.get_by_role("button", name="Approve proposal").click()
             coordinator.get_by_role("button", name="Approve allocation").click()
             coordinator.get_by_role("heading", name="Allocation approved").wait_for()
-            invite = coordinator.get_by_role("link", name="Open V1 Tab").get_attribute("href")
-            other_invite = coordinator.get_by_role("link", name="Open V2 Tab").get_attribute("href")
+            invite = coordinator.get_by_role("link", name="Open Volunteer A Tab").get_attribute("href")
+            other_invite = coordinator.get_by_role("link", name="Open Volunteer B Tab").get_attribute("href")
             assert invite and other_invite
 
             volunteer = volunteer_context.new_page()
             volunteer.goto(invite)
+            volunteer.on("dialog", lambda dialog: dialog.accept() if dialog.type == "beforeunload" else dialog.dismiss())
             volunteer.get_by_role("button", name="Site A", exact=True).click()
             volunteer.get_by_role("button", name="Claim task").click()
             volunteer.get_by_role("button", name="Confirm pickup").click()

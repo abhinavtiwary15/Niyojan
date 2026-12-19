@@ -6,12 +6,13 @@ import type { SavedHandoff } from './useOfflineHandoff';
 
 interface OfflineHandoffCardProps {
   onHome: () => void;
+  onBack: () => void;
   card: SavedHandoff;
   online: boolean;
   onForget: () => void;
 }
 
-export function OfflineHandoffCard({ card, online, onForget, onHome }: OfflineHandoffCardProps) {
+export function OfflineHandoffCard({ card, online, onForget, onBack, onHome }: OfflineHandoffCardProps) {
   const { locale, t } = useLocale();
   const quantity = (count: number) => formatUnitsAndPacks(count, card.resource, card.packSize, t);
 
@@ -19,7 +20,7 @@ export function OfflineHandoffCard({ card, online, onForget, onHome }: OfflineHa
     <main className="page-shell">
       <section className="card offline-handoff-card" aria-labelledby="offline-handoff-heading">
         <header className="offline-handoff-heading">
-          <WorkspaceBack onBack={onHome} />
+          <WorkspaceBack onBack={onBack} onHome={onHome} />
           <h1 id="offline-handoff-heading">{t('handoff.title')}</h1>
           <LanguageSwitch />
         </header>

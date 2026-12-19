@@ -18,6 +18,10 @@ Parameters:
     Type: String
     Default: http://localhost:5173
     Description: Exact allowed CORS origin (e.g., https://main.<appId>.amplifyapp.com).
+  FirebaseProjectId:
+    Type: String
+    Default: ''
+    Description: Firebase project ID for organization sign-in.
   CreationEnabled:
     Type: String
     Default: 'true'
@@ -164,6 +168,7 @@ Resources:
           LOG_LEVEL: !Ref LogLevel
           TTL_HOURS: !Ref TtlHours
           ALLOWED_ORIGIN: !Ref AllowedOrigin
+          NIYOJAN_FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
       Events:
         CreateRound:
           Type: HttpApi

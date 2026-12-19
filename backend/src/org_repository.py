@@ -725,7 +725,7 @@ def _mem_sk(uid: str) -> str:
     return f"MEM#{uid}"
 
 
-def _inv_sk(invite_id: str) -> str:
+def _invite_sk(invite_id: str) -> str:
     return f"INV#{invite_id}"
 
 
@@ -1508,7 +1508,7 @@ class DynamoDBOrgRepository:
         tok_d = self._from_av(tok_raw)
         inv_resp = self._client.get_item(
             TableName=self._table_name,
-            Key=self._to_av({"PK": _org_pk(tok_d["orgId"]), "SK": _inv_sk(tok_d["inviteId"])}),
+            Key=self._to_av({"PK": _org_pk(tok_d["orgId"]), "SK": _invite_sk(tok_d["inviteId"])}),
             ConsistentRead=True,
         )
         inv_raw = inv_resp.get("Item")
@@ -1568,7 +1568,7 @@ class DynamoDBOrgRepository:
     ) -> None:
         inv_item = invite.to_dict()
         inv_item["PK"] = _org_pk(invite.org_id)
-        inv_item["SK"] = _inv_sk(invite.invite_id)
+        inv_item["SK"] = _invite_sk(invite.invite_id)
 
         tok_item = {
             "PK": _inv_tok_pk(invite.token_hash),
@@ -1622,7 +1622,7 @@ class DynamoDBOrgRepository:
                 {
                     "Update": {
                         "TableName": self._table_name,
-                        "Key": self._to_av({"PK": _org_pk(invite.org_id), "SK": _inv_sk(invite.invite_id)}),
+                        "Key": self._to_av({"PK": _org_pk(invite.org_id), "SK": _invite_sk(invite.invite_id)}),
                         "UpdateExpression": "SET usedAt = :usedAt, usedBy = :usedBy",
                         "ConditionExpression": (
                             "attribute_exists(PK) AND attribute_not_exists(usedAt) "

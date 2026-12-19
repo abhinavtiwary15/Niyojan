@@ -726,7 +726,7 @@ def _mem_sk(uid: str) -> str:
 
 
 def _invite_sk(invite_id: str) -> str:
-    return f"INV#{invite_id}"
+    return f"INVITE#{invite_id}"
 
 
 def _inv_tok_pk(token_hash: str) -> str:
@@ -1824,6 +1824,12 @@ class DynamoDBOrgRepository:
                 self._req_put(req_record),
             ]
         )
+        resp = self._client.get_item(
+            TableName=self._table_name,
+            Key=self._to_av({"PK": _org_pk(org_id), "SK": _inv_sk(location_id, variant)}),
+            ConsistentRead=True,
+        )
+        return OrgInventoryRecord.from_dict(self._from_av(resp["Item"]))
 
     def list_requests(
         self, org_id: str, shelter_id: str | None = None

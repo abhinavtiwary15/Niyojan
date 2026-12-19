@@ -714,8 +714,9 @@ def test_dynamodb_local_org_workspace_invite_and_removal(
     monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
 
     clk = lambda: FIXED_NOW
-    repo = DynamoDBRepository(ddb_table, now_fn=clk)
-    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    org_repo = DynamoDBOrgRepository(table_name=table_name, client=client)
     handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
     now_epoch = int(clk().timestamp())
 
@@ -801,8 +802,9 @@ def test_dynamodb_local_org_shared_jacket_race_and_mixed_trip_cancel(
     monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
 
     clk = lambda: FIXED_NOW
-    repo = DynamoDBRepository(ddb_table, now_fn=clk)
-    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    org_repo = DynamoDBOrgRepository(table_name=table_name, client=client)
     handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
     now_epoch = int(clk().timestamp())
 
@@ -904,8 +906,9 @@ def test_dynamodb_local_org_claim_expiry_and_mid_route_ack(
 
     now_box = [FIXED_NOW]
     clk = lambda: now_box[0]
-    repo = DynamoDBRepository(ddb_table, now_fn=clk)
-    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    org_repo = DynamoDBOrgRepository(table_name=table_name, client=client)
     handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
     now_epoch = int(FIXED_NOW.timestamp())
 
@@ -1023,8 +1026,9 @@ def test_dynamodb_local_org_receipt_reconcile_and_handover(
     monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
 
     clk = lambda: FIXED_NOW
-    repo = DynamoDBRepository(ddb_table, now_fn=clk)
-    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    table_name, client = ddb_table
+    repo = DynamoDBRepository(table_name=table_name, client=client)
+    org_repo = DynamoDBOrgRepository(table_name=table_name, client=client)
     handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
     now_epoch = int(FIXED_NOW.timestamp())
 

@@ -699,3 +699,429 @@ def test_dynamodb_local_acknowledge_persistence_and_replay(ddb_table) -> None:
     assert ld["instructionRevision"] == 4
     assert ld["acknowledgedRevision"] == 4
     assert ld["acknowledgedBy"] == "v1"
+
+
+@pytest.mark.integration
+def test_dynamodb_local_org_workspace_invite_and_removal(
+    ddb_table, monkeypatch
+) -> None:
+    from org_auth import issue_test_token
+    from org_repository import DynamoDBOrgRepository
+
+    monkeypatch.setenv("NIYOJAN_AUTH_MODE", "test")
+    monkeypatch.setenv("NIYOJAN_TEST_AUTH_SECRET", "ddb-org-test-secret")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
+
+    clk = lambda: FIXED_NOW
+    repo = DynamoDBRepository(ddb_table, now_fn=clk)
+    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
+    now_epoch = int(clk().timestamp())
+
+    org_tok = issue_test_token("uid-ddb-org", "org@ddb.test", exp=now_epoch + 3600)
+    vol_tok = issue_test_token("uid-ddb-vol", "vol@ddb.test", exp=now_epoch + 3600)
+
+    s_ws, b_ws = invoke_http(
+        handler,
+        "POST",
+        "/org/workspaces",
+        {"name": "DDB Org"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_ws == 201
+    org_id = b_ws["workspace"]["orgId"]
+
+    s_inv, b_inv = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/invites",
+        {"email": "vol@ddb.test", "role": "volunteer"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_inv == 201
+    invite_token = b_inv["inviteToken"]
+
+    s_acc, b_acc = invoke_http(
+        handler,
+        "POST",
+        "/org/invites/accept",
+        {"inviteToken": invite_token},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_acc == 200
+    assert b_acc["member"]["role"] == "volunteer"
+
+    # Atomic invite replay check
+    s_rep, b_rep = invoke_http(
+        handler,
+        "POST",
+        "/org/invites/accept",
+        {"inviteToken": invite_token},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_rep == 409
+    assert b_rep["code"] == "INVITE_USED"
+
+    # Remove volunteer and verify 403
+    s_rem, _ = invoke_http(
+        handler,
+        "PATCH",
+        f"/org/workspaces/{org_id}/members/uid-ddb-vol",
+        {"status": "REMOVED"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_rem == 200
+
+    s_denied, b_denied = invoke_http(
+        handler,
+        "GET",
+        f"/org/workspaces/{org_id}/members",
+        token=vol_tok,
+    )
+    assert s_denied == 403
+    assert b_denied["code"] == "FORBIDDEN"
+
+
+@pytest.mark.integration
+def test_dynamodb_local_org_shared_jacket_race_and_mixed_trip_cancel(
+    ddb_table, monkeypatch
+) -> None:
+    from org_auth import issue_test_token
+    from org_repository import DynamoDBOrgRepository
+
+    monkeypatch.setenv("NIYOJAN_AUTH_MODE", "test")
+    monkeypatch.setenv("NIYOJAN_TEST_AUTH_SECRET", "ddb-org-gate2-secret")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
+
+    clk = lambda: FIXED_NOW
+    repo = DynamoDBRepository(ddb_table, now_fn=clk)
+    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
+    now_epoch = int(clk().timestamp())
+
+    org_tok = issue_test_token("uid-ddb-g2-org", "org2@ddb.test", exp=now_epoch + 3600)
+    _, b_ws = invoke_http(
+        handler,
+        "POST",
+        "/org/workspaces",
+        {"name": "DDB Gate 2 Org"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    org_id = b_ws["workspace"]["orgId"]
+
+    _, b_hub = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB Hub", "type": "hub", "openHours": "08-20"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    hub_id = b_hub["location"]["locationId"]
+
+    _, b_sh = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB Shelter", "type": "shelter", "openHours": "24/7"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    sh_id = b_sh["location"]["locationId"]
+
+    assert (
+        invoke_http(
+            handler,
+            "POST",
+            f"/org/workspaces/{org_id}/locations/{hub_id}/intake",
+            {"variant": "jacket:M", "quantity": 6, "condition": "new"},
+            token=org_tok,
+            idem_key=str(uuid.uuid4()),
+        )[0]
+        == 201
+    )
+
+    def _reserve():
+        return invoke_http(
+            handler,
+            "POST",
+            f"/org/workspaces/{org_id}/trips",
+            {
+                "hubId": hub_id,
+                "shelterId": sh_id,
+                "lines": [{"variant": "jacket:M", "quantity": 4}],
+            },
+            token=org_tok,
+            idem_key=str(uuid.uuid4()),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(_reserve)
+        f2 = pool.submit(_reserve)
+        r1, r2 = f1.result(), f2.result()
+
+    assert sorted([r1[0], r2[0]]) == [201, 409]
+    winner = r1 if r1[0] == 201 else r2
+    trip_id = winner[1]["trip"]["tripId"]
+
+    s_can, b_can = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/cancel",
+        {},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_can == 200
+    assert b_can["trip"]["status"] == "CANCELLED"
+
+    _, b_inv = invoke_http(
+        handler, "GET", f"/org/workspaces/{org_id}/inventory", token=org_tok
+    )
+    jm = next(b for b in b_inv["balances"] if b["variant"] == "jacket:M")
+    assert jm["usable"] == 6 and jm["reserved"] == 0
+
+
+@pytest.mark.integration
+def test_dynamodb_local_org_claim_expiry_and_mid_route_ack(
+    ddb_table, monkeypatch
+) -> None:
+    from org_auth import issue_test_token
+    from org_repository import DynamoDBOrgRepository
+
+    monkeypatch.setenv("NIYOJAN_AUTH_MODE", "test")
+    monkeypatch.setenv("NIYOJAN_TEST_AUTH_SECRET", "ddb-org-gate3-secret")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
+
+    now_box = [FIXED_NOW]
+    clk = lambda: now_box[0]
+    repo = DynamoDBRepository(ddb_table, now_fn=clk)
+    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
+    now_epoch = int(FIXED_NOW.timestamp())
+
+    org_tok = issue_test_token("uid-ddb-g3-org", "org3@ddb.test", exp=now_epoch + 86400)
+    vol_tok = issue_test_token("uid-ddb-g3-vol", "vol3@ddb.test", exp=now_epoch + 86400)
+
+    _, b_ws = invoke_http(
+        handler, "POST", "/org/workspaces", {"name": "DDB Gate 3"}, token=org_tok, idem_key=str(uuid.uuid4())
+    )
+    org_id = b_ws["workspace"]["orgId"]
+
+    _, b_inv_m = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/invites",
+        {"email": "vol3@ddb.test", "role": "volunteer"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    invoke_http(
+        handler,
+        "POST",
+        "/org/invites/accept",
+        {"inviteToken": b_inv_m["inviteToken"]},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+
+    _, b_hub = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB G3 Hub", "type": "hub", "openHours": "24/7"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    _, b_sh = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB G3 Shelter", "type": "shelter", "openHours": "24/7"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    hub_id = b_hub["location"]["locationId"]
+    sh_id = b_sh["location"]["locationId"]
+
+    invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations/{hub_id}/intake",
+        {"variant": "blanket", "quantity": 10, "condition": "new"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    _, b_trip = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips",
+        {"hubId": hub_id, "shelterId": sh_id, "lines": [{"variant": "blanket", "quantity": 8}]},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    trip_id = b_trip["trip"]["tripId"]
+
+    assert invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/claim", {"claimTtlMinutes": 10}, token=vol_tok, idem_key=str(uuid.uuid4())
+    )[0] == 200
+
+    now_box[0] = FIXED_NOW + timedelta(minutes=11)
+    assert invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/pickup", {}, token=vol_tok, idem_key=str(uuid.uuid4())
+    )[0] == 409
+    assert invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/release-expired", {}, token=org_tok, idem_key=str(uuid.uuid4())
+    )[0] == 200
+    assert invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/claim", {"claimTtlMinutes": 30}, token=vol_tok, idem_key=str(uuid.uuid4())
+    )[0] == 200
+    assert invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/pickup", {}, token=vol_tok, idem_key=str(uuid.uuid4())
+    )[0] == 200
+
+    s_rev, b_rev = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/revise",
+        {"lines": [{"variant": "blanket", "toDeliver": 5}]},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_rev == 200
+    irev = b_rev["trip"]["instructionRevision"]
+    s_ack, b_ack = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/acknowledge",
+        {"revision": irev},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert s_ack == 200 and b_ack["trip"]["acknowledgedRevision"] == irev
+
+
+@pytest.mark.integration
+def test_dynamodb_local_org_receipt_reconcile_and_handover(
+    ddb_table, monkeypatch
+) -> None:
+    from org_auth import issue_test_token
+    from org_repository import DynamoDBOrgRepository
+
+    monkeypatch.setenv("NIYOJAN_AUTH_MODE", "test")
+    monkeypatch.setenv("NIYOJAN_TEST_AUTH_SECRET", "ddb-org-gate45-secret")
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.delenv("NIYOJAN_ALLOW_TEST_AUTH", raising=False)
+
+    clk = lambda: FIXED_NOW
+    repo = DynamoDBRepository(ddb_table, now_fn=clk)
+    org_repo = DynamoDBOrgRepository(ddb_table.table_name, ddb_table.meta.client)
+    handler = create_handler(repo=repo, org_repo=org_repo, now_fn=clk)
+    now_epoch = int(FIXED_NOW.timestamp())
+
+    org_tok = issue_test_token("uid-ddb-g45-org", "org45@ddb.test", exp=now_epoch + 86400)
+    vol_tok = issue_test_token("uid-ddb-g45-vol", "vol45@ddb.test", exp=now_epoch + 86400)
+
+    _, b_ws = invoke_http(
+        handler, "POST", "/org/workspaces", {"name": "DDB Gate 45"}, token=org_tok, idem_key=str(uuid.uuid4())
+    )
+    org_id = b_ws["workspace"]["orgId"]
+
+    _, b_inv_m = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/invites",
+        {"email": "vol45@ddb.test", "role": "volunteer"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    invoke_http(
+        handler,
+        "POST",
+        "/org/invites/accept",
+        {"inviteToken": b_inv_m["inviteToken"]},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+
+    _, b_hub = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB G45 Hub", "type": "hub", "openHours": "24/7"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    _, b_sh = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations",
+        {"name": "DDB G45 Shelter", "type": "shelter", "openHours": "24/7"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    hub_id = b_hub["location"]["locationId"]
+    sh_id = b_sh["location"]["locationId"]
+
+    invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/locations/{hub_id}/intake",
+        {"variant": "jacket:M", "quantity": 6, "condition": "new"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    _, b_trip = invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips",
+        {"hubId": hub_id, "shelterId": sh_id, "lines": [{"variant": "jacket:M", "quantity": 4}]},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    trip_id = b_trip["trip"]["tripId"]
+
+    assert invoke_http(handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/claim", {}, token=vol_tok, idem_key=str(uuid.uuid4()))[0] == 200
+    _, b_pk = invoke_http(handler, "POST", f"/org/workspaces/{org_id}/trips/{trip_id}/pickup", {}, token=vol_tok, idem_key=str(uuid.uuid4()))
+    rev = b_pk["trip"]["revision"]
+
+    assert invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/deliver",
+        {"revision": rev, "lines": [{"variant": "jacket:M", "delivered": 4, "returned": 0, "damaged": 0}]},
+        token=vol_tok,
+        idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    assert invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/receipt",
+        {"lines": [{"variant": "jacket:M", "accepted": 3, "damaged": 1, "refused": 0}]},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )[0] == 200
+    assert invoke_http(
+        handler,
+        "POST",
+        f"/org/workspaces/{org_id}/trips/{trip_id}/reconcile",
+        {"lines": [{"variant": "jacket:M", "returnedUsable": 0, "quarantined": 1, "writtenOff": 0}]},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )[0] == 200
+
+    s_exp, b_exp = invoke_http(
+        handler, "GET", f"/org/workspaces/{org_id}/handover-export", token=org_tok
+    )
+    assert s_exp == 200 and b_exp["reportSchemaVersion"] == 1
+    jm = b_exp["balances"][0]
+    assert jm["usable"] == 2 and jm["quarantined"] == 1 and jm["inTransit"] == 0

@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -17,9 +18,7 @@ from org_auth import issue_test_token
 
 pytestmark = pytest.mark.browser
 
-DEFAULT_SHOT_DIR = Path(
-    r"C:\Users\abhin\.gemini\antigravity\brain\b0f8467d-dd93-49ca-87d3-8bee0ed4ef94\screenshots\org"
-)
+DEFAULT_SHOT_DIR = Path(tempfile.gettempdir()) / "niyojan-screenshots" / "org"
 TEST_AUTH_SECRET = "niyojan-local-test-auth-secret"
 
 

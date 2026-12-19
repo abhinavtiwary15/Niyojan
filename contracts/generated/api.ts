@@ -224,6 +224,418 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List organization workspaces for authenticated user */
+        get: operations["orgListWorkspaces"];
+        put?: never;
+        /** Create an organization workspace */
+        post: operations["orgCreateWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an organization member invite */
+        post: operations["orgCreateInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an organization invite */
+        post: operations["orgAcceptInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List members in an organization workspace */
+        get: operations["orgListMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/members/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update organization member role, status, or scope */
+        patch: operations["orgUpdateMember"];
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List hubs and shelters in an organization workspace */
+        get: operations["orgListLocations"];
+        put?: never;
+        /** Create a hub or shelter in an organization workspace */
+        post: operations["orgCreateLocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List shared inventory balances by location and variant */
+        get: operations["orgListInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/locations/{locationId}/intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record inventory intake at a hub or shelter */
+        post: operations["orgRecordIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List shelter requests in an organization workspace */
+        get: operations["orgListRequests"];
+        put?: never;
+        /** Create a shelter request */
+        post: operations["orgCreateRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Revise a shelter request and reconcile commitments */
+        put: operations["orgUpdateRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/requests/{requestId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a shelter request */
+        post: operations["orgCloseRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List mixed-variant trips in an organization workspace */
+        get: operations["orgListTrips"];
+        put?: never;
+        /** Create and atomically reserve a mixed-variant trip */
+        post: operations["orgCreateTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically cancel a reserved trip and release stock back to usable */
+        post: operations["orgCancelTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/requests/{requestId}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find explainable pickup hub matches for a shelter request */
+        get: operations["orgMatchRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim a reserved/open trip with a server-enforced TTL */
+        post: operations["orgClaimTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/pickup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm pickup for a claimed trip before claim expiry */
+        post: operations["orgPickupTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/release-expired": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release an expired unpicked-up claim back to OPEN */
+        post: operations["orgReleaseExpiredClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise an in-transit mixed trip's delivery/return instructions */
+        post: operations["orgReviseTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge the latest revised mixed-trip instruction */
+        post: operations["orgAcknowledgeTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/deliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit volunteer delivery report for a mixed trip */
+        post: operations["orgDeliverTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm shelter receipt and flag any discrepancies */
+        post: operations["orgReceiptTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/trips/{tripId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile returned, quarantined, and written-off units at origin hub */
+        post: operations["orgReconcileTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List operational exceptions across an organization workspace */
+        get: operations["orgListExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/workspaces/{orgId}/handover-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export versioned shift handover JSON snapshot */
+        get: operations["orgHandoverExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -399,6 +811,408 @@ export interface components {
         Events: {
             events: components["schemas"]["Event"][];
             nextBeforeVersion?: number;
+        };
+        /** @enum {string} */
+        OrgRole: "organizer" | "coordinator" | "intake" | "shelter" | "volunteer";
+        /** @enum {string} */
+        OrgMemberStatus: "ACTIVE" | "REMOVED";
+        OrgWorkspace: {
+            /** Format: uuid */
+            orgId: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            version: number;
+        };
+        OrgWorkspaceSummary: {
+            /** Format: uuid */
+            orgId: string;
+            name: string;
+            role: components["schemas"]["OrgRole"];
+            status: components["schemas"]["OrgMemberStatus"];
+            locationIds: string[];
+            shelterId?: string | null;
+        };
+        OrgMember: {
+            /** Format: uuid */
+            orgId: string;
+            uid: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["OrgRole"];
+            status: components["schemas"]["OrgMemberStatus"];
+            locationIds: string[];
+            shelterId?: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OrgInvite: {
+            /** Format: uuid */
+            inviteId: string;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["OrgRole"];
+            locationIds: string[];
+            shelterId?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateOrgWorkspaceRequest: {
+            name: string;
+        };
+        CreateOrgInviteRequest: {
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["OrgRole"];
+            locationIds?: string[];
+            shelterId?: string | null;
+        };
+        AcceptOrgInviteRequest: {
+            inviteToken: string;
+        };
+        UpdateOrgMemberRequest: {
+            role?: components["schemas"]["OrgRole"];
+            status?: components["schemas"]["OrgMemberStatus"];
+            locationIds?: string[];
+            shelterId?: string | null;
+        };
+        OrgWorkspacesResponse: {
+            workspaces: components["schemas"]["OrgWorkspaceSummary"][];
+        };
+        OrgWorkspaceMembershipResponse: {
+            workspace: components["schemas"]["OrgWorkspace"];
+            member: components["schemas"]["OrgMember"];
+        };
+        CreateOrgInviteResponse: {
+            invite: components["schemas"]["OrgInvite"];
+            inviteToken: string;
+        };
+        OrgMembersResponse: {
+            members: components["schemas"]["OrgMember"][];
+        };
+        OrgMemberResponse: {
+            member: components["schemas"]["OrgMember"];
+        };
+        /** @enum {string} */
+        OrgLocationType: "hub" | "shelter";
+        /** @enum {string} */
+        OrgVariant: "blanket" | "jacket:S" | "jacket:M" | "jacket:L" | "hygiene_kit:pack5";
+        /** @enum {string} */
+        OrgIntakeCondition: "new" | "good" | "damaged";
+        /** @enum {string} */
+        OrgUrgency: "low" | "normal" | "high" | "critical";
+        /** @enum {string} */
+        OrgRequestStatus: "OPEN" | "CLOSED";
+        /** @enum {string} */
+        OrgTripStatus: "RESERVED" | "OPEN" | "CLAIMED" | "IN_TRANSIT" | "RETURN_DUE" | "DELIVERED_PENDING_RECEIPT" | "DISPUTED_PENDING_RECONCILIATION" | "CLOSED" | "COMPLETED" | "CANCELLED";
+        OrgLocation: {
+            /** Format: uuid */
+            locationId: string;
+            /** Format: uuid */
+            orgId: string;
+            name: string;
+            type: components["schemas"]["OrgLocationType"];
+            openHours: string;
+            lat?: number;
+            lon?: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateOrgLocationRequest: {
+            name: string;
+            type: components["schemas"]["OrgLocationType"];
+            openHours: string;
+            lat?: number;
+            lon?: number;
+        };
+        OrgLocationsResponse: {
+            locations: components["schemas"]["OrgLocation"][];
+        };
+        OrgLocationResponse: {
+            location: components["schemas"]["OrgLocation"];
+        };
+        OrgInventoryBalance: {
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            locationId: string;
+            locationName: string;
+            variant: components["schemas"]["OrgVariant"];
+            usable: number;
+            reserved: number;
+            inTransit: number;
+            quarantined: number;
+            writtenOff: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OrgInventoryResponse: {
+            balances: components["schemas"]["OrgInventoryBalance"][];
+        };
+        OrgInventoryBalanceResponse: {
+            balance: components["schemas"]["OrgInventoryBalance"];
+        };
+        OrgIntakeRequest: {
+            variant: components["schemas"]["OrgVariant"];
+            quantity: number;
+            condition: components["schemas"]["OrgIntakeCondition"];
+            notes?: string;
+        };
+        OrgRequestLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            requested: number;
+        };
+        OrgRequestLine: {
+            variant: components["schemas"]["OrgVariant"];
+            requested: number;
+            committed: number;
+            accepted: number;
+            unmet: number;
+        };
+        OrgRequest: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            shelterId: string;
+            shelterName: string;
+            version: number;
+            status: components["schemas"]["OrgRequestStatus"];
+            urgency: components["schemas"]["OrgUrgency"];
+            deliveryWindow: string;
+            /** Format: date-time */
+            confirmedAt: string;
+            lines: components["schemas"]["OrgRequestLine"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            closedAt?: string;
+        };
+        CreateOrgRequestPayload: {
+            /** Format: uuid */
+            shelterId: string;
+            urgency?: components["schemas"]["OrgUrgency"];
+            deliveryWindow: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            lines: components["schemas"]["OrgRequestLineInput"][];
+        };
+        UpdateOrgRequestPayload: {
+            version: number;
+            urgency?: components["schemas"]["OrgUrgency"];
+            deliveryWindow?: string;
+            /** Format: date-time */
+            confirmedAt?: string;
+            lines?: components["schemas"]["OrgRequestLineInput"][];
+        };
+        CloseOrgRequestPayload: {
+            version: number;
+        };
+        OrgRequestsResponse: {
+            requests: components["schemas"]["OrgRequest"][];
+        };
+        OrgRequestResponse: {
+            request: components["schemas"]["OrgRequest"];
+        };
+        OrgTripLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            quantity: number;
+            substitutionOf?: components["schemas"]["OrgVariant"];
+            substitutionConsentBy?: string;
+        };
+        OrgTripLine: {
+            variant: components["schemas"]["OrgVariant"];
+            quantity: number;
+            toDeliver: number;
+            toReturn: number;
+            reportedDelivered?: number;
+            reportedReturned?: number;
+            reportedDamaged?: number;
+            accepted?: number;
+            receiptDamaged?: number;
+            refused?: number;
+            receiptNotes?: string;
+            reconciledUsable?: number;
+            reconciledQuarantined?: number;
+            reconciledWrittenOff?: number;
+            substitutionOf?: components["schemas"]["OrgVariant"];
+            substitutionConsentBy?: string;
+        };
+        OrgTrip: {
+            /** Format: uuid */
+            tripId: string;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            hubId: string;
+            hubName: string;
+            /** Format: uuid */
+            shelterId: string;
+            shelterName: string;
+            /** Format: uuid */
+            requestId?: string;
+            volunteerUid?: string;
+            collectionWindow?: string;
+            status: components["schemas"]["OrgTripStatus"];
+            version: number;
+            revision: number;
+            claimedBy?: string;
+            /** Format: date-time */
+            claimedAt?: string;
+            /** Format: date-time */
+            claimExpiresAt?: string;
+            claimExpiresEpoch?: number;
+            /** Format: date-time */
+            pickedUpAt?: string;
+            instructionRevision?: number;
+            acknowledgedRevision?: number;
+            acknowledgedBy?: string;
+            /** Format: date-time */
+            acknowledgedAt?: string;
+            disputed?: boolean;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** Format: date-time */
+            receiptAt?: string;
+            /** Format: date-time */
+            reconciledAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            lines: components["schemas"]["OrgTripLine"][];
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            cancelledAt?: string;
+        };
+        CreateOrgTripPayload: {
+            /** Format: uuid */
+            hubId: string;
+            /** Format: uuid */
+            shelterId: string;
+            /** Format: uuid */
+            requestId?: string;
+            volunteerUid?: string;
+            collectionWindow?: string;
+            lines: components["schemas"]["OrgTripLineInput"][];
+        };
+        OrgTripsResponse: {
+            trips: components["schemas"]["OrgTrip"][];
+        };
+        OrgTripResponse: {
+            trip: components["schemas"]["OrgTrip"];
+        };
+        OrgMatchFulfillableLine: {
+            variant: components["schemas"]["OrgVariant"];
+            fulfillable: number;
+            usable: number;
+            unmet: number;
+        };
+        OrgHubMatch: {
+            /** Format: uuid */
+            hubId: string;
+            hubName: string;
+            openHours: string;
+            distanceKm?: number;
+            totalFulfillable: number;
+            reason: string;
+            fulfillableLines: components["schemas"]["OrgMatchFulfillableLine"][];
+        };
+        OrgRequestMatchesResponse: {
+            /** Format: uuid */
+            requestId: string;
+            matches: components["schemas"]["OrgHubMatch"][];
+        };
+        ClaimOrgTripPayload: {
+            claimTtlMinutes?: number;
+        };
+        PickupOrgTripPayload: {
+            revision?: number;
+        };
+        ReviseOrgTripLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            toDeliver: number;
+        };
+        ReviseOrgTripPayload: {
+            version?: number;
+            lines: components["schemas"]["ReviseOrgTripLineInput"][];
+        };
+        AcknowledgeOrgTripPayload: {
+            revision: number;
+        };
+        DeliverOrgTripLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            delivered: number;
+            returned: number;
+            damaged?: number;
+        };
+        DeliverOrgTripPayload: {
+            revision: number;
+            lines: components["schemas"]["DeliverOrgTripLineInput"][];
+        };
+        ReceiptOrgTripLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            accepted: number;
+            damaged?: number;
+            refused?: number;
+            notes?: string;
+        };
+        ReceiptOrgTripPayload: {
+            lines: components["schemas"]["ReceiptOrgTripLineInput"][];
+        };
+        ReconcileOrgTripLineInput: {
+            variant: components["schemas"]["OrgVariant"];
+            returnedUsable?: number;
+            quarantined?: number;
+            writtenOff?: number;
+        };
+        ReconcileOrgTripPayload: {
+            lines: components["schemas"]["ReconcileOrgTripLineInput"][];
+        };
+        OrgExceptionItem: {
+            kind: string;
+            reason: string;
+            nextAction: string;
+            targetId: string;
+        };
+        OrgExceptionsResponse: {
+            urgentUnmetDemand: components["schemas"]["OrgExceptionItem"][];
+            expiringClaims: components["schemas"]["OrgExceptionItem"][];
+            overdueTrips: components["schemas"]["OrgExceptionItem"][];
+            unacknowledgedChanges: components["schemas"]["OrgExceptionItem"][];
+            disputedReceipts: components["schemas"]["OrgExceptionItem"][];
+        };
+        OrgHandoverExportResponse: {
+            /** @enum {integer} */
+            reportSchemaVersion: 1;
+            /** Format: uuid */
+            orgId: string;
+            /** Format: date-time */
+            exportedAt: string;
+            balances: components["schemas"]["OrgInventoryBalance"][];
+            unresolvedItems: {
+                openRequests: components["schemas"]["OrgRequest"][];
+                activeTrips: components["schemas"]["OrgTrip"][];
+            };
+            custody: {
+                [key: string]: unknown;
+            }[];
+            exceptions: components["schemas"]["OrgExceptionsResponse"];
+            ledger: {
+                [key: string]: unknown;
+            }[];
         };
     };
     responses: {
@@ -937,6 +1751,974 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    orgListWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgWorkspacesResponse"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgCreateWorkspace: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgWorkspaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgWorkspaceMembershipResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgCreateInvite: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateOrgInviteResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgAcceptInvite: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptOrgInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgWorkspaceMembershipResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            410: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgListMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMembersResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgUpdateMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrgMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMemberResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    orgListLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Locations list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgLocationsResponse"];
+                };
+            };
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgCreateLocation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgLocationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created location */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgLocationResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgListInventory: {
+        parameters: {
+            query?: {
+                locationId?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inventory balances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInventoryResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgRecordIntake: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgIntakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated balance */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInventoryBalanceResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgListRequests: {
+        parameters: {
+            query?: {
+                shelterId?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shelter requests list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgRequestsResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgCreateRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgRequestPayload"];
+            };
+        };
+        responses: {
+            /** @description Created shelter request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgRequestResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgUpdateRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrgRequestPayload"];
+            };
+        };
+        responses: {
+            /** @description Updated shelter request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgRequestResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgCloseRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseOrgRequestPayload"];
+            };
+        };
+        responses: {
+            /** @description Closed shelter request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgRequestResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgListTrips: {
+        parameters: {
+            query?: {
+                shelterId?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trips list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripsResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgCreateTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Reserved trip */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgCancelTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Cancelled trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgMatchRequest: {
+        parameters: {
+            query?: {
+                capacity?: number;
+                windowStart?: string;
+                windowEnd?: string;
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ranked candidate hubs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgRequestMatchesResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgClaimTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Claimed trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgPickupTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Picked up trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgReleaseExpiredClaim: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Released trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgReviseTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Revised trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgAcknowledgeTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Acknowledged trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgDeliverTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliverOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Delivery report recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgReceiptTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Shelter receipt recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgReconcileTrip: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orgId: string;
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileOrgTripPayload"];
+            };
+        };
+        responses: {
+            /** @description Reconciled and closed trip */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgTripResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            409: components["responses"]["ErrorResponse"];
+            422: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgListExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operational exceptions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgExceptionsResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
+        };
+    };
+    orgHandoverExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shift handover export snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgHandoverExportResponse"];
+                };
+            };
+            400: components["responses"]["ErrorResponse"];
+            401: components["responses"]["ErrorResponse"];
+            403: components["responses"]["ErrorResponse"];
+            404: components["responses"]["ErrorResponse"];
+            default: components["responses"]["ErrorResponse"];
         };
     };
 }

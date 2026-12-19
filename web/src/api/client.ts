@@ -75,8 +75,8 @@ function parseRetryAfter(header: string | null): number | null {
   return null;
 }
 
-async function requestJson<T>(opts: {
-  method: 'GET' | 'POST' | 'PUT';
+export async function requestJson<T>(opts: {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH';
   path: string;
   token?: string;
   idempotencyKey?: string;

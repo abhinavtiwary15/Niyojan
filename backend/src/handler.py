@@ -56,6 +56,8 @@ from models import (
     validate_site_code,
     validate_uuid4,
 )
+from org_handler import handle_org_route
+from org_repository import DynamoDBOrgRepository, InMemoryOrgRepository, OrgRepository
 from repository import (
     DynamoDBRepository,
     IdempotencyRecord,
@@ -108,6 +110,94 @@ _ROUTE_PATTERNS = [
         "POST",
         re.compile(r"^/v1/rounds/(?P<roundId>[^/]+)/loads/(?P<loadId>[^/]+)/acknowledge$"),
         "acknowledge",
+    ),
+    ("GET", re.compile(r"^/v1/org/workspaces$"), "org_list_workspaces"),
+    ("POST", re.compile(r"^/v1/org/workspaces$"), "org_create_workspace"),
+    ("POST", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/invites$"), "org_create_invite"),
+    ("POST", re.compile(r"^/v1/org/invites/accept$"), "org_accept_invite"),
+    ("GET", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/members$"), "org_list_members"),
+    ("PATCH", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/members/(?P<uid>[^/]+)$"), "org_update_member"),
+    ("GET", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/locations$"), "org_list_locations"),
+    ("POST", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/locations$"), "org_create_location"),
+    ("GET", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/inventory$"), "org_list_inventory"),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/locations/(?P<locationId>[^/]+)/intake$"),
+        "org_record_intake",
+    ),
+    ("GET", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/requests$"), "org_list_requests"),
+    ("POST", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/requests$"), "org_create_request"),
+    (
+        "PUT",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/requests/(?P<requestId>[^/]+)$"),
+        "org_update_request",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/requests/(?P<requestId>[^/]+)/close$"),
+        "org_close_request",
+    ),
+    ("GET", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips$"), "org_list_trips"),
+    ("POST", re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips$"), "org_create_trip"),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/cancel$"),
+        "org_cancel_trip",
+    ),
+    (
+        "GET",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/requests/(?P<requestId>[^/]+)/matches$"),
+        "org_match_request",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/claim$"),
+        "org_claim_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/pickup$"),
+        "org_pickup_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/release-expired$"),
+        "org_release_expired_claim",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/revise$"),
+        "org_revise_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/acknowledge$"),
+        "org_acknowledge_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/deliver$"),
+        "org_deliver_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/receipt$"),
+        "org_receipt_trip",
+    ),
+    (
+        "POST",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/trips/(?P<tripId>[^/]+)/reconcile$"),
+        "org_reconcile_trip",
+    ),
+    (
+        "GET",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/exceptions$"),
+        "org_list_exceptions",
+    ),
+    (
+        "GET",
+        re.compile(r"^/v1/org/workspaces/(?P<orgId>[^/]+)/handover-export$"),
+        "org_handover_export",
     ),
 ]
 
@@ -301,11 +391,15 @@ def create_handler(
     uuid_fn: Callable[[], str] = _default_uuid,
     creation_enabled: bool | None = None,
     allowed_origin: str | None = None,
+    org_repo: OrgRepository | None = None,
+    jwks_fetcher: Any = None,
 ) -> Callable[[dict[str, Any], Any], dict[str, Any]]:
     """Build an HTTP API v2 Lambda handler with injected dependencies."""
     ttl_hours = int(os.environ.get("TTL_HOURS", str(ROUND_TTL_HOURS)))
     if not 1 <= ttl_hours <= 168:
         raise ValueError("TTL_HOURS must be an integer between 1 and 168")
+
+    fallback_org_repo = InMemoryOrgRepository()
 
     def handle(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         start_ns = time.monotonic_ns()
@@ -377,6 +471,33 @@ def create_handler(
             return finish_err(404, "NOT_FOUND", "Route not found.")
 
         try:
+            # --- Organization Edition routes (/v1/org/*) ---
+            if matched_op.startswith("org_"):
+                if org_repo is not None:
+                    active_org_repo: OrgRepository = org_repo
+                elif isinstance(active_repo, DynamoDBRepository):
+                    active_org_repo = DynamoDBOrgRepository(
+                        active_repo._table_name, active_repo._client
+                    )
+                else:
+                    active_org_repo = fallback_org_repo
+                return handle_org_route(
+                    matched_op=matched_op,
+                    method=method,
+                    path=path,
+                    path_params=path_params,
+                    headers=headers,
+                    event=event,
+                    org_repo=active_org_repo,
+                    now_fn=now_fn,
+                    uuid_fn=uuid_fn,
+                    parse_json_body=_parse_json_body,
+                    require_idempotency_key=_require_idempotency_key,
+                    finish=finish,
+                    log_meta=log_meta,
+                    jwks_fetcher=jwks_fetcher,
+                )
+
             # --- Public creation endpoint ---
             if matched_op == "create":
                 if not active_creation:

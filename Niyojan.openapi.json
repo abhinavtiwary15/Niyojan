@@ -1040,6 +1040,1389 @@
           }
         }
       }
+    },
+    "/org/workspaces": {
+      "get": {
+        "operationId": "orgListWorkspaces",
+        "summary": "List organization workspaces for authenticated user",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgWorkspacesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "orgCreateWorkspace",
+        "summary": "Create an organization workspace",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgWorkspaceMembershipResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/invites": {
+      "post": {
+        "operationId": "orgCreateInvite",
+        "summary": "Create an organization member invite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateOrgInviteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org/invites/accept": {
+      "post": {
+        "operationId": "orgAcceptInvite",
+        "summary": "Accept an organization invite",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOrgInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgWorkspaceMembershipResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "410": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/members": {
+      "get": {
+        "operationId": "orgListMembers",
+        "summary": "List members in an organization workspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMembersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/members/{uid}": {
+      "patch": {
+        "operationId": "orgUpdateMember",
+        "summary": "Update organization member role, status, or scope",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "uid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrgMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMemberResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/ErrorResponse"
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/locations": {
+      "get": {
+        "operationId": "orgListLocations",
+        "summary": "List hubs and shelters in an organization workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Locations list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgLocationsResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      },
+      "post": {
+        "operationId": "orgCreateLocation",
+        "summary": "Create a hub or shelter in an organization workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateOrgLocationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created location",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgLocationResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/inventory": {
+      "get": {
+        "operationId": "orgListInventory",
+        "summary": "List shared inventory balances by location and variant",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventory balances",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgInventoryResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/locations/{locationId}/intake": {
+      "post": {
+        "operationId": "orgRecordIntake",
+        "summary": "Record inventory intake at a hub or shelter",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "locationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OrgIntakeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Updated balance",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgInventoryBalanceResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/requests": {
+      "get": {
+        "operationId": "orgListRequests",
+        "summary": "List shelter requests in an organization workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "shelterId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shelter requests list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgRequestsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      },
+      "post": {
+        "operationId": "orgCreateRequest",
+        "summary": "Create a shelter request",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateOrgRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created shelter request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgRequestResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/requests/{requestId}": {
+      "put": {
+        "operationId": "orgUpdateRequest",
+        "summary": "Revise a shelter request and reconcile commitments",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateOrgRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated shelter request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgRequestResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/requests/{requestId}/close": {
+      "post": {
+        "operationId": "orgCloseRequest",
+        "summary": "Close a shelter request",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CloseOrgRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed shelter request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgRequestResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips": {
+      "get": {
+        "operationId": "orgListTrips",
+        "summary": "List mixed-variant trips in an organization workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "shelterId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trips list",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      },
+      "post": {
+        "operationId": "orgCreateTrip",
+        "summary": "Create and atomically reserve a mixed-variant trip",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reserved trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/cancel": {
+      "post": {
+        "operationId": "orgCancelTrip",
+        "summary": "Atomically cancel a reserved trip and release stock back to usable",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/requests/{requestId}/matches": {
+      "get": {
+        "operationId": "orgMatchRequest",
+        "summary": "Find explainable pickup hub matches for a shelter request",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "capacity",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 9999 }
+          },
+          {
+            "name": "windowStart",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "windowEnd",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked candidate hubs",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgRequestMatchesResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/claim": {
+      "post": {
+        "operationId": "orgClaimTrip",
+        "summary": "Claim a reserved/open trip with a server-enforced TTL",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ClaimOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Claimed trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/pickup": {
+      "post": {
+        "operationId": "orgPickupTrip",
+        "summary": "Confirm pickup for a claimed trip before claim expiry",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PickupOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Picked up trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/release-expired": {
+      "post": {
+        "operationId": "orgReleaseExpiredClaim",
+        "summary": "Release an expired unpicked-up claim back to OPEN",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "additionalProperties": false }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Released trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/revise": {
+      "post": {
+        "operationId": "orgReviseTrip",
+        "summary": "Revise an in-transit mixed trip's delivery/return instructions",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReviseOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revised trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/acknowledge": {
+      "post": {
+        "operationId": "orgAcknowledgeTrip",
+        "summary": "Acknowledge the latest revised mixed-trip instruction",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AcknowledgeOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/deliver": {
+      "post": {
+        "operationId": "orgDeliverTrip",
+        "summary": "Submit volunteer delivery report for a mixed trip",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DeliverOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery report recorded",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/receipt": {
+      "post": {
+        "operationId": "orgReceiptTrip",
+        "summary": "Confirm shelter receipt and flag any discrepancies",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReceiptOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shelter receipt recorded",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/trips/{tripId}/reconcile": {
+      "post": {
+        "operationId": "orgReconcileTrip",
+        "summary": "Reconcile returned, quarantined, and written-off units at origin hub",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReconcileOrgTripPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reconciled and closed trip",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgTripResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "409": { "$ref": "#/components/responses/ErrorResponse" },
+          "422": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/exceptions": {
+      "get": {
+        "operationId": "orgListExceptions",
+        "summary": "List operational exceptions across an organization workspace",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operational exceptions",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgExceptionsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
+    },
+    "/org/workspaces/{orgId}/handover-export": {
+      "get": {
+        "operationId": "orgHandoverExport",
+        "summary": "Export versioned shift handover JSON snapshot",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shift handover export snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrgHandoverExportResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ErrorResponse" },
+          "401": { "$ref": "#/components/responses/ErrorResponse" },
+          "403": { "$ref": "#/components/responses/ErrorResponse" },
+          "404": { "$ref": "#/components/responses/ErrorResponse" },
+          "default": { "$ref": "#/components/responses/ErrorResponse" }
+        }
+      }
     }
   },
   "components": {
@@ -1855,6 +3238,983 @@
         },
         "required": [
           "events"
+        ]
+      },
+      "OrgRole": {
+        "type": "string",
+        "enum": [
+          "organizer",
+          "coordinator",
+          "intake",
+          "shelter",
+          "volunteer"
+        ]
+      },
+      "OrgMemberStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "REMOVED"
+        ]
+      },
+      "OrgWorkspace": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "orgId",
+          "name",
+          "createdAt",
+          "createdBy",
+          "version"
+        ]
+      },
+      "OrgWorkspaceSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgMemberStatus"
+          },
+          "locationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shelterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "orgId",
+          "name",
+          "role",
+          "status",
+          "locationIds"
+        ]
+      },
+      "OrgMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgMemberStatus"
+          },
+          "locationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shelterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "orgId",
+          "uid",
+          "email",
+          "role",
+          "status",
+          "locationIds",
+          "updatedAt"
+        ]
+      },
+      "OrgInvite": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inviteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgRole"
+          },
+          "locationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shelterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "inviteId",
+          "orgId",
+          "email",
+          "role",
+          "locationIds",
+          "expiresAt",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "CreateOrgWorkspaceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreateOrgInviteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrgRole"
+          },
+          "locationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shelterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ]
+      },
+      "AcceptOrgInviteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inviteToken": {
+            "type": "string",
+            "minLength": 16
+          }
+        },
+        "required": [
+          "inviteToken"
+        ]
+      },
+      "UpdateOrgMemberRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/OrgRole"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgMemberStatus"
+          },
+          "locationIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shelterId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OrgWorkspacesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgWorkspaceSummary"
+            }
+          }
+        },
+        "required": [
+          "workspaces"
+        ]
+      },
+      "OrgWorkspaceMembershipResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workspace": {
+            "$ref": "#/components/schemas/OrgWorkspace"
+          },
+          "member": {
+            "$ref": "#/components/schemas/OrgMember"
+          }
+        },
+        "required": [
+          "workspace",
+          "member"
+        ]
+      },
+      "CreateOrgInviteResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "$ref": "#/components/schemas/OrgInvite"
+          },
+          "inviteToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite",
+          "inviteToken"
+        ]
+      },
+      "OrgMembersResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgMember"
+            }
+          }
+        },
+        "required": [
+          "members"
+        ]
+      },
+      "OrgMemberResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/OrgMember"
+          }
+        },
+        "required": [
+          "member"
+        ]
+      },
+      "OrgLocationType": {
+        "type": "string",
+        "enum": ["hub", "shelter"]
+      },
+      "OrgVariant": {
+        "type": "string",
+        "enum": ["blanket", "jacket:S", "jacket:M", "jacket:L", "hygiene_kit:pack5"]
+      },
+      "OrgIntakeCondition": {
+        "type": "string",
+        "enum": ["new", "good", "damaged"]
+      },
+      "OrgUrgency": {
+        "type": "string",
+        "enum": ["low", "normal", "high", "critical"]
+      },
+      "OrgRequestStatus": {
+        "type": "string",
+        "enum": ["OPEN", "CLOSED"]
+      },
+      "OrgTripStatus": {
+        "type": "string",
+        "enum": [
+          "RESERVED",
+          "OPEN",
+          "CLAIMED",
+          "IN_TRANSIT",
+          "RETURN_DUE",
+          "DELIVERED_PENDING_RECEIPT",
+          "DISPUTED_PENDING_RECONCILIATION",
+          "CLOSED",
+          "COMPLETED",
+          "CANCELLED"
+        ]
+      },
+      "OrgLocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "locationId": { "type": "string", "format": "uuid" },
+          "orgId": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/OrgLocationType" },
+          "openHours": { "type": "string" },
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["locationId", "orgId", "name", "type", "openHours", "createdAt"]
+      },
+      "CreateOrgLocationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+          "type": { "$ref": "#/components/schemas/OrgLocationType" },
+          "openHours": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 }
+        },
+        "required": ["name", "type", "openHours"]
+      },
+      "OrgLocationsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgLocation" }
+          }
+        },
+        "required": ["locations"]
+      },
+      "OrgLocationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "location": { "$ref": "#/components/schemas/OrgLocation" }
+        },
+        "required": ["location"]
+      },
+      "OrgInventoryBalance": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orgId": { "type": "string", "format": "uuid" },
+          "locationId": { "type": "string", "format": "uuid" },
+          "locationName": { "type": "string" },
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "usable": { "type": "integer", "minimum": 0 },
+          "reserved": { "type": "integer", "minimum": 0 },
+          "inTransit": { "type": "integer", "minimum": 0 },
+          "quarantined": { "type": "integer", "minimum": 0 },
+          "writtenOff": { "type": "integer", "minimum": 0 },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "orgId",
+          "locationId",
+          "locationName",
+          "variant",
+          "usable",
+          "reserved",
+          "inTransit",
+          "quarantined",
+          "writtenOff",
+          "updatedAt"
+        ]
+      },
+      "OrgInventoryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "balances": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgInventoryBalance" }
+          }
+        },
+        "required": ["balances"]
+      },
+      "OrgInventoryBalanceResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "balance": { "$ref": "#/components/schemas/OrgInventoryBalance" }
+        },
+        "required": ["balance"]
+      },
+      "OrgIntakeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "quantity": { "type": "integer", "minimum": 1, "maximum": 9999 },
+          "condition": { "$ref": "#/components/schemas/OrgIntakeCondition" },
+          "notes": { "type": "string", "maxLength": 500 }
+        },
+        "required": ["variant", "quantity", "condition"]
+      },
+      "OrgRequestLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "requested": { "type": "integer", "minimum": 0, "maximum": 9999 }
+        },
+        "required": ["variant", "requested"]
+      },
+      "OrgRequestLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "requested": { "type": "integer", "minimum": 0 },
+          "committed": { "type": "integer", "minimum": 0 },
+          "accepted": { "type": "integer", "minimum": 0 },
+          "unmet": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["variant", "requested", "committed", "accepted", "unmet"]
+      },
+      "OrgRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": { "type": "string", "format": "uuid" },
+          "orgId": { "type": "string", "format": "uuid" },
+          "shelterId": { "type": "string", "format": "uuid" },
+          "shelterName": { "type": "string" },
+          "version": { "type": "integer", "minimum": 1 },
+          "status": { "$ref": "#/components/schemas/OrgRequestStatus" },
+          "urgency": { "$ref": "#/components/schemas/OrgUrgency" },
+          "deliveryWindow": { "type": "string" },
+          "confirmedAt": { "type": "string", "format": "date-time" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgRequestLine" }
+          },
+          "createdBy": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "closedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "requestId",
+          "orgId",
+          "shelterId",
+          "shelterName",
+          "version",
+          "status",
+          "urgency",
+          "deliveryWindow",
+          "confirmedAt",
+          "lines",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateOrgRequestPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "shelterId": { "type": "string", "format": "uuid" },
+          "urgency": { "$ref": "#/components/schemas/OrgUrgency" },
+          "deliveryWindow": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "confirmedAt": { "type": "string", "format": "date-time" },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/OrgRequestLineInput" }
+          }
+        },
+        "required": ["shelterId", "deliveryWindow", "lines"]
+      },
+      "UpdateOrgRequestPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": { "type": "integer", "minimum": 1 },
+          "urgency": { "$ref": "#/components/schemas/OrgUrgency" },
+          "deliveryWindow": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "confirmedAt": { "type": "string", "format": "date-time" },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/OrgRequestLineInput" }
+          }
+        },
+        "required": ["version"]
+      },
+      "CloseOrgRequestPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["version"]
+      },
+      "OrgRequestsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgRequest" }
+          }
+        },
+        "required": ["requests"]
+      },
+      "OrgRequestResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request": { "$ref": "#/components/schemas/OrgRequest" }
+        },
+        "required": ["request"]
+      },
+      "OrgTripLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "quantity": { "type": "integer", "minimum": 1, "maximum": 9999 },
+          "substitutionOf": { "$ref": "#/components/schemas/OrgVariant" },
+          "substitutionConsentBy": { "type": "string", "minLength": 1, "maxLength": 120 }
+        },
+        "required": ["variant", "quantity"]
+      },
+      "OrgTripLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "quantity": { "type": "integer", "minimum": 1 },
+          "toDeliver": { "type": "integer", "minimum": 0 },
+          "toReturn": { "type": "integer", "minimum": 0 },
+          "reportedDelivered": { "type": "integer", "minimum": 0 },
+          "reportedReturned": { "type": "integer", "minimum": 0 },
+          "reportedDamaged": { "type": "integer", "minimum": 0 },
+          "accepted": { "type": "integer", "minimum": 0 },
+          "receiptDamaged": { "type": "integer", "minimum": 0 },
+          "refused": { "type": "integer", "minimum": 0 },
+          "receiptNotes": { "type": "string" },
+          "reconciledUsable": { "type": "integer", "minimum": 0 },
+          "reconciledQuarantined": { "type": "integer", "minimum": 0 },
+          "reconciledWrittenOff": { "type": "integer", "minimum": 0 },
+          "substitutionOf": { "$ref": "#/components/schemas/OrgVariant" },
+          "substitutionConsentBy": { "type": "string" }
+        },
+        "required": ["variant", "quantity", "toDeliver", "toReturn"]
+      },
+      "OrgTrip": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tripId": { "type": "string", "format": "uuid" },
+          "orgId": { "type": "string", "format": "uuid" },
+          "hubId": { "type": "string", "format": "uuid" },
+          "hubName": { "type": "string" },
+          "shelterId": { "type": "string", "format": "uuid" },
+          "shelterName": { "type": "string" },
+          "requestId": { "type": "string", "format": "uuid" },
+          "volunteerUid": { "type": "string" },
+          "collectionWindow": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/OrgTripStatus" },
+          "version": { "type": "integer", "minimum": 1 },
+          "revision": { "type": "integer", "minimum": 1 },
+          "claimedBy": { "type": "string" },
+          "claimedAt": { "type": "string", "format": "date-time" },
+          "claimExpiresAt": { "type": "string", "format": "date-time" },
+          "claimExpiresEpoch": { "type": "integer" },
+          "pickedUpAt": { "type": "string", "format": "date-time" },
+          "instructionRevision": { "type": "integer", "minimum": 1 },
+          "acknowledgedRevision": { "type": "integer", "minimum": 1 },
+          "acknowledgedBy": { "type": "string" },
+          "acknowledgedAt": { "type": "string", "format": "date-time" },
+          "disputed": { "type": "boolean" },
+          "deliveredAt": { "type": "string", "format": "date-time" },
+          "receiptAt": { "type": "string", "format": "date-time" },
+          "reconciledAt": { "type": "string", "format": "date-time" },
+          "closedAt": { "type": "string", "format": "date-time" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgTripLine" }
+          },
+          "createdBy": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "cancelledAt": { "type": "string", "format": "date-time" }
+        },
+        "required": [
+          "tripId",
+          "orgId",
+          "hubId",
+          "hubName",
+          "shelterId",
+          "shelterName",
+          "status",
+          "version",
+          "revision",
+          "lines",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hubId": { "type": "string", "format": "uuid" },
+          "shelterId": { "type": "string", "format": "uuid" },
+          "requestId": { "type": "string", "format": "uuid" },
+          "volunteerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "collectionWindow": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/OrgTripLineInput" }
+          }
+        },
+        "required": ["hubId", "shelterId", "lines"]
+      },
+      "OrgTripsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "trips": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgTrip" }
+          }
+        },
+        "required": ["trips"]
+      },
+      "OrgTripResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "trip": { "$ref": "#/components/schemas/OrgTrip" }
+        },
+        "required": ["trip"]
+      },
+      "OrgMatchFulfillableLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "fulfillable": { "type": "integer", "minimum": 1 },
+          "usable": { "type": "integer", "minimum": 0 },
+          "unmet": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["variant", "fulfillable", "usable", "unmet"]
+      },
+      "OrgHubMatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hubId": { "type": "string", "format": "uuid" },
+          "hubName": { "type": "string" },
+          "openHours": { "type": "string" },
+          "distanceKm": { "type": "number", "minimum": 0 },
+          "totalFulfillable": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string" },
+          "fulfillableLines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgMatchFulfillableLine" }
+          }
+        },
+        "required": ["hubId", "hubName", "openHours", "totalFulfillable", "reason", "fulfillableLines"]
+      },
+      "OrgRequestMatchesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": { "type": "string", "format": "uuid" },
+          "matches": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgHubMatch" }
+          }
+        },
+        "required": ["requestId", "matches"]
+      },
+      "ClaimOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "claimTtlMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 }
+        }
+      },
+      "PickupOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "ReviseOrgTripLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "toDeliver": { "type": "integer", "minimum": 0, "maximum": 9999 }
+        },
+        "required": ["variant", "toDeliver"]
+      },
+      "ReviseOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": { "type": "integer", "minimum": 1 },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/ReviseOrgTripLineInput" }
+          }
+        },
+        "required": ["lines"]
+      },
+      "AcknowledgeOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["revision"]
+      },
+      "DeliverOrgTripLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "delivered": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "returned": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "damaged": { "type": "integer", "minimum": 0, "maximum": 9999 }
+        },
+        "required": ["variant", "delivered", "returned"]
+      },
+      "DeliverOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": { "type": "integer", "minimum": 1 },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/DeliverOrgTripLineInput" }
+          }
+        },
+        "required": ["revision", "lines"]
+      },
+      "ReceiptOrgTripLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "accepted": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "damaged": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "refused": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "notes": { "type": "string", "maxLength": 500 }
+        },
+        "required": ["variant", "accepted"]
+      },
+      "ReceiptOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/ReceiptOrgTripLineInput" }
+          }
+        },
+        "required": ["lines"]
+      },
+      "ReconcileOrgTripLineInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "variant": { "$ref": "#/components/schemas/OrgVariant" },
+          "returnedUsable": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "quarantined": { "type": "integer", "minimum": 0, "maximum": 9999 },
+          "writtenOff": { "type": "integer", "minimum": 0, "maximum": 9999 }
+        },
+        "required": ["variant"]
+      },
+      "ReconcileOrgTripPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/ReconcileOrgTripLineInput" }
+          }
+        },
+        "required": ["lines"]
+      },
+      "OrgExceptionItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string" },
+          "reason": { "type": "string" },
+          "nextAction": { "type": "string" },
+          "targetId": { "type": "string" }
+        },
+        "required": ["kind", "reason", "nextAction", "targetId"]
+      },
+      "OrgExceptionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "urgentUnmetDemand": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgExceptionItem" }
+          },
+          "expiringClaims": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgExceptionItem" }
+          },
+          "overdueTrips": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgExceptionItem" }
+          },
+          "unacknowledgedChanges": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgExceptionItem" }
+          },
+          "disputedReceipts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgExceptionItem" }
+          }
+        },
+        "required": [
+          "urgentUnmetDemand",
+          "expiringClaims",
+          "overdueTrips",
+          "unacknowledgedChanges",
+          "disputedReceipts"
+        ]
+      },
+      "OrgHandoverExportResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reportSchemaVersion": { "type": "integer", "enum": [1] },
+          "orgId": { "type": "string", "format": "uuid" },
+          "exportedAt": { "type": "string", "format": "date-time" },
+          "balances": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/OrgInventoryBalance" }
+          },
+          "unresolvedItems": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "openRequests": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/OrgRequest" }
+              },
+              "activeTrips": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/OrgTrip" }
+              }
+            },
+            "required": ["openRequests", "activeTrips"]
+          },
+          "custody": {
+            "type": "array",
+            "items": { "type": "object", "additionalProperties": true }
+          },
+          "exceptions": { "$ref": "#/components/schemas/OrgExceptionsResponse" },
+          "ledger": {
+            "type": "array",
+            "items": { "type": "object", "additionalProperties": true }
+          }
+        },
+        "required": [
+          "reportSchemaVersion",
+          "orgId",
+          "exportedAt",
+          "balances",
+          "unresolvedItems",
+          "custody",
+          "exceptions",
+          "ledger"
         ]
       }
     },

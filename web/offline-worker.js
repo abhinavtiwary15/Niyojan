@@ -28,6 +28,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== scopeUrl.origin) return;
+  if (url.pathname.startsWith('/v1/')) return;
 
   if (request.mode === 'navigate' &&
       (url.pathname === scopeUrl.pathname || url.pathname === entryUrl.pathname)) {

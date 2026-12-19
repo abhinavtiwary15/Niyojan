@@ -15,6 +15,7 @@ import type { ResourceKind } from '../../ui/format';
 interface StartScreenProps {
   activeResource?: ResourceKind;
   onSwitchResource?: (resource: ResourceKind) => void;
+  onOpenOrgWorkspace?: () => void;
   visible?: boolean;
   beforeCreate?: () => boolean;
   roundSwitcher?: ReactNode;
@@ -31,6 +32,7 @@ const DEFAULT_CUSTOM_SITES: SiteInput[] = [
 export function StartScreen({
   activeResource = 'blankets',
   onSwitchResource,
+  onOpenOrgWorkspace,
   onSessionCreated,
   beforeCreate,
   visible = true,
@@ -222,6 +224,15 @@ export function StartScreen({
             <span className="badge badge-sim">{t('start.sandbox')}</span>
           </div>
           <div className="top-bar-actions">
+            {onOpenOrgWorkspace && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenOrgWorkspace}
+              >
+                {t('org.entryBtn')}
+              </button>
+            )}
             <LanguageSwitch />
           </div>
         </div>

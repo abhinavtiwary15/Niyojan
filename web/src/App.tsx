@@ -11,6 +11,8 @@ import {
 import type { Actor } from './api/types';
 import { CoordinatorDashboard } from './features/coordinator/CoordinatorDashboard';
 import { StartScreen } from './features/coordinator/StartScreen';
+import { OrgWorkspace } from './org/OrgWorkspace';
+import { hasPendingEmailSignInLink } from './org/firebaseAuth';
 import { OfflineHandoffCard } from './features/volunteer/OfflineHandoffCard';
 import { useOfflineHandoff } from './features/volunteer/useOfflineHandoff';
 import { VolunteerView } from './features/volunteer/VolunteerView';
@@ -52,6 +54,11 @@ export function App() {
   });
 
   const session = sessions[activeResource];
+  const [orgScreen, setOrgScreen] = useState(
+    () =>
+      new URLSearchParams(location.search).get('screen') === 'org' ||
+      hasPendingEmailSignInLink(),
+  );
   const [home, setHome] = useState(() => new URLSearchParams(location.search).get('screen') === 'home');
   const [editDirty, setEditDirty] = useState(false);
   const knownRounds = useRef(new Map<string, { session: TabSession; resource: ResourceKind }>());
@@ -177,6 +184,12 @@ export function App() {
           activeResource={activeResource}
           beforeCreate={canLeaveRound}
           visible={showHome}
+          onOpenOrgWorkspace={() => {
+            const url = new URL(location.href);
+            url.searchParams.set('screen', 'org');
+            history.pushState(null, '', url);
+            setOrgScreen(true);
+          }}
           roundSwitcher={knownRounds.current.size > 0 && (
             <section className="round-resume" aria-label={t('nav.resume')}>
               {[...knownRounds.current.values()].map(({ session: round, resource }) => (
@@ -194,6 +207,19 @@ export function App() {
       <div hidden={showHome}>{workspace}</div>
     </>
   );
+
+  if (orgScreen) {
+    return (
+      <OrgWorkspace
+        onBackToDemo={() => {
+          const url = new URL(location.href);
+          url.searchParams.delete('screen');
+          history.replaceState(null, '', url.toString());
+          setOrgScreen(false);
+        }}
+      />
+    );
+  }
 
   if (!session) return render();
 

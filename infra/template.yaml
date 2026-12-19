@@ -94,6 +94,7 @@ Resources:
           - GET
           - PUT
           - POST
+          - PATCH
           - OPTIONS
         AllowHeaders:
           - Authorization
@@ -230,6 +231,174 @@ Resources:
             ApiId: !Ref NiyojanHttpApi
             Path: /v1/rounds/{roundId}/loads/{loadId}/acknowledge
             Method: POST
+        OrgListWorkspaces:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces
+            Method: GET
+        OrgCreateWorkspace:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces
+            Method: POST
+        OrgCreateInvite:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/invites
+            Method: POST
+        OrgAcceptInvite:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/invites/accept
+            Method: POST
+        OrgListMembers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/members
+            Method: GET
+        OrgUpdateMember:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/members/{uid}
+            Method: PATCH
+        OrgListLocations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/locations
+            Method: GET
+        OrgCreateLocation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/locations
+            Method: POST
+        OrgListInventory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/inventory
+            Method: GET
+        OrgRecordIntake:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/locations/{locationId}/intake
+            Method: POST
+        OrgListRequests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/requests
+            Method: GET
+        OrgCreateRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/requests
+            Method: POST
+        OrgUpdateRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/requests/{requestId}
+            Method: PUT
+        OrgCloseRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/requests/{requestId}/close
+            Method: POST
+        OrgListTrips:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips
+            Method: GET
+        OrgCreateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips
+            Method: POST
+        OrgCancelTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/cancel
+            Method: POST
+        OrgMatchRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/requests/{requestId}/matches
+            Method: GET
+        OrgClaimTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/claim
+            Method: POST
+        OrgPickupTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/pickup
+            Method: POST
+        OrgReleaseExpiredClaim:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/release-expired
+            Method: POST
+        OrgReviseTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/revise
+            Method: POST
+        OrgAcknowledgeTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/acknowledge
+            Method: POST
+        OrgDeliverTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/deliver
+            Method: POST
+        OrgReceiptTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/receipt
+            Method: POST
+        OrgReconcileTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/trips/{tripId}/reconcile
+            Method: POST
+        OrgListExceptions:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/exceptions
+            Method: GET
+        OrgHandoverExport:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NiyojanHttpApi
+            Path: /v1/org/workspaces/{orgId}/handover-export
+            Method: GET
 
 Outputs:
   ApiBaseUrl:

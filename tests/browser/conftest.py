@@ -63,6 +63,8 @@ def _live_servers(production_dir: Path | None = None):
     backend_env = os.environ.copy()
     backend_env["PYTHONPATH"] = str(ROOT / "backend" / "src")
     backend_env["ALLOWED_ORIGIN"] = f"http://127.0.0.1:{web_port}"
+    backend_env.setdefault("NIYOJAN_AUTH_MODE", "test")
+    backend_env.setdefault("NIYOJAN_TEST_AUTH_SECRET", "niyojan-local-test-auth-secret")
 
     backend_log = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     web_log = tempfile.TemporaryFile(mode="w+", encoding="utf-8")

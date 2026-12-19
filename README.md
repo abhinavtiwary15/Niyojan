@@ -233,6 +233,31 @@ During an active coordinator session (before round expiry), the **Audit Ledger**
 
 The offline card works in the production build. For a local check, use the production preview and the Playwright test in `tests/browser/test_offline_handoff.py`.
 
+---
+
+## Niyojan Organization Edition (Features 1–10)
+
+The **Organization Workspace** (`?screen=org`, accessible from the **Organization Workspace** button on the landing screen) adds durable multi-tenant relief coordination under `/v1/org/*`, keeping the existing `/v1/rounds/*` anonymous sandbox untouched:
+
+1. **Firebase Email-Link Auth & Tenant Workspaces**: Production verifies Firebase ID tokens (`RS256` JWKS); local/CI testing uses `NIYOJAN_AUTH_MODE=test` (`HS256` signed test tokens, refused on AWS Lambda unless `NIYOJAN_ALLOW_TEST_AUTH=1`). Organizers and coordinators create organizations, invite members by role (`organizer`, `coordinator`, `intake`, `shelter`, `volunteer`) with optional `locationIds` / `shelterId` scope, and manage membership.
+2. **Collection-Point Inventory & Intake**: Hubs and shelters (`openHours`, optional `lat`/`lon`) share physical balances (`usable`, `reserved`, `inTransit`, `quarantined`, `writtenOff`) per variant (`blanket`, `jacket:S/M/L`, `hygiene_kit:pack5`).
+3. **Mixed Trips & Substitutions**: Reserve multi-variant trips atomically across shared hub balances, enforcing 5-kit pack multiples and shelter `substitutionConsentBy` when substituting variants, with atomic trip cancellation.
+4. **Shelter Request Portal**: Shelters and coordinators submit, revise, and close requests tracking `requested`, `committed`, `accepted`, and `unmet` per variant, urgency, and delivery window.
+5. **Explainable Pickup Matching**: `GET /v1/org/workspaces/{orgId}/requests/{requestId}/matches` ranks hubs by usable stock, open hours, capacity, and optional Haversine distance (`distanceKm`), with one-click prefill into mixed trip creation.
+6. **Volunteer Board & Claim Expiry**: Competing claims (`POST .../claim` with TTL) allow one winner (`409 ALREADY_CLAIMED`), `pickup` checks `claimExpiresAt` (`409 CLAIM_EXPIRED`), and `release-expired` frees expired `CLAIMED` trips while preserving overdue `IN_TRANSIT` stock.
+7. **Mid-Route Mixed-Trip Revisions & Acknowledgement**: Revising demand or calling `POST .../trips/{tripId}/revise` updates per-line `toDeliver`/`toReturn` and bumps `instructionRevision`; volunteers acknowledge via `POST .../trips/{tripId}/acknowledge` before delivery.
+8. **Partial Delivery, Shelter Receipt & Reconciliation**: Volunteers submit `deliver` reports (`delivered`, `returned`, `damaged`), shelters confirm `receipt` (`accepted`, `damaged`, `refused`), and intake/coordinators run `reconcile` (`returnedUsable`, `quarantined`, `writtenOff`) to close discrepancies.
+9. **Signed-In Offline Handoff Drafts**: `web/src/org/orgOfflineHandoff.ts` caches `(uid, orgId, tripId)`-scoped drafts (`reportRequestId` `Idempotency-Key` + `syncedAt`), cleared on sign-out or org switch; `web/offline-worker.js` explicitly bypasses `/v1/` so `/v1/org/*` is never cached.
+10. **Exceptions & Shift Handover Export**: `GET .../exceptions` surfaces urgent unmet demand, expiring claims, overdue trips, unacknowledged changes, and disputed receipts; `GET .../handover-export` downloads a versioned JSON shift handover (`reportSchemaVersion: 1`, coordinator/organizer only).
+
+### Environment Variables, Compatibility & Rollback
+
+- **Frontend (`web/`)**: Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` for Firebase Email-Link sign-in. Omit them in local/CI environments to use **Local Test Identity**.
+- **Backend (`backend/`)**: Set `NIYOJAN_FIREBASE_PROJECT_ID` in production, or `NIYOJAN_AUTH_MODE=test` (+ optional `NIYOJAN_TEST_AUTH_SECRET`) for local/CI tests.
+- **Compatibility & Rollback**: Existing `/v1/rounds/*` demo routes, 8h demo TTL, and V1–V3 exports are preserved unchanged. All organization records are isolated under `/v1/org/*` and `ORG#<orgId>` / `USER#<uid>` keys in `RoundsTable` (no demo TTL on org state/balances), so rolling back or disabling `/v1/org/*` leaves demo behavior unaffected.
+
+---
+
 ## AWS SAM Deployment & Teardown
 
 Target region: `ap-south-1`. Keep `dev`, `test`, and `demo` stages distinct.

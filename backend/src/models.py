@@ -288,6 +288,237 @@ class EventsResponse(StrictModel):
     nextBeforeVersion: Optional[IntVersion] = None
 
 
+OrgRole = Literal["organizer", "coordinator", "intake", "shelter", "volunteer"]
+OrgMemberStatus = Literal["ACTIVE", "REMOVED"]
+
+
+class CreateOrgWorkspaceRequest(StrictModel):
+    name: str = Field(min_length=2, max_length=100)
+
+
+class CreateOrgInviteRequest(StrictModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: OrgRole
+    locationIds: list[str] = Field(default_factory=list, max_length=25)
+    shelterId: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if "@" not in cleaned or "." not in cleaned.split("@", 1)[1]:
+            raise ValueError("Invalid email address")
+        return cleaned
+
+
+class AcceptOrgInviteRequest(StrictModel):
+    inviteToken: str = Field(min_length=16, max_length=256)
+
+
+class UpdateOrgMemberRequest(StrictModel):
+    role: Optional[OrgRole] = None
+    status: Optional[OrgMemberStatus] = None
+    locationIds: Optional[list[str]] = Field(default=None, max_length=25)
+    shelterId: Optional[str] = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def ensure_any_field(self) -> "UpdateOrgMemberRequest":
+        if (
+            self.role is None
+            and self.status is None
+            and self.locationIds is None
+            and "shelterId" not in self.model_fields_set
+        ):
+            raise ValueError("At least one field must be provided")
+        return self
+
+
+OrgLocationType = Literal["hub", "shelter"]
+OrgVariant = Literal["blanket", "jacket:S", "jacket:M", "jacket:L", "hygiene_kit:pack5"]
+OrgIntakeCondition = Literal["new", "good", "damaged"]
+OrgUrgency = Literal["low", "normal", "high", "critical"]
+OrgRequestStatus = Literal["OPEN", "CLOSED"]
+OrgTripStatus = Literal[
+    "RESERVED",
+    "OPEN",
+    "CLAIMED",
+    "IN_TRANSIT",
+    "RETURN_DUE",
+    "DELIVERED_PENDING_RECEIPT",
+    "DISPUTED_PENDING_RECONCILIATION",
+    "CLOSED",
+    "COMPLETED",
+    "CANCELLED",
+]
+
+
+class CreateOrgLocationRequest(StrictModel):
+    name: str = Field(min_length=2, max_length=100)
+    type: OrgLocationType
+    openHours: str = Field(min_length=1, max_length=120)
+    lat: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    lon: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+
+
+class OrgIntakeRequest(StrictModel):
+    variant: OrgVariant
+    quantity: Int1To9999
+    condition: OrgIntakeCondition
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class OrgRequestLineInput(StrictModel):
+    variant: OrgVariant
+    requested: Int0To9999
+
+
+class CreateOrgRequestPayload(StrictModel):
+    shelterId: UuidStr
+    urgency: OrgUrgency = "normal"
+    deliveryWindow: str = Field(min_length=1, max_length=120)
+    confirmedAt: Optional[UtcMsStr] = None
+    lines: list[OrgRequestLineInput] = Field(min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_lines(self) -> "CreateOrgRequestPayload":
+        seen: set[str] = set()
+        has_positive = False
+        for line in self.lines:
+            if line.variant in seen:
+                raise ValueError(f"Duplicate variant in request lines: {line.variant}")
+            seen.add(line.variant)
+            if line.requested > 0:
+                has_positive = True
+        if not has_positive:
+            raise ValueError("At least one request line must have requested > 0")
+        return self
+
+
+class UpdateOrgRequestPayload(StrictModel):
+    version: IntVersion
+    urgency: Optional[OrgUrgency] = None
+    deliveryWindow: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    confirmedAt: Optional[UtcMsStr] = None
+    lines: Optional[list[OrgRequestLineInput]] = Field(default=None, min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_update(self) -> "UpdateOrgRequestPayload":
+        if (
+            self.urgency is None
+            and self.deliveryWindow is None
+            and "confirmedAt" not in self.model_fields_set
+            and self.lines is None
+        ):
+            raise ValueError("At least one field must be provided")
+        if self.lines is not None:
+            seen: set[str] = set()
+            for line in self.lines:
+                if line.variant in seen:
+                    raise ValueError(f"Duplicate variant in request lines: {line.variant}")
+                seen.add(line.variant)
+        return self
+
+
+class CloseOrgRequestPayload(StrictModel):
+    version: IntVersion
+
+
+class OrgTripLineInput(StrictModel):
+    variant: OrgVariant
+    quantity: Int1To9999
+    substitutionOf: Optional[OrgVariant] = None
+    substitutionConsentBy: Optional[str] = Field(default=None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_line(self) -> "OrgTripLineInput":
+        if self.variant == "hygiene_kit:pack5" and self.quantity % 5 != 0:
+            raise ValueError("hygiene_kit:pack5 quantity must be a multiple of 5")
+        if self.substitutionOf is not None:
+            if self.substitutionOf == self.variant:
+                raise ValueError("substitutionOf must differ from variant")
+            if not self.substitutionConsentBy or not self.substitutionConsentBy.strip():
+                raise ValueError("substitutionConsentBy is required when substitutionOf is set")
+            self.substitutionConsentBy = self.substitutionConsentBy.strip()
+        elif self.substitutionConsentBy is not None:
+            raise ValueError("substitutionConsentBy requires substitutionOf")
+        return self
+
+
+class CreateOrgTripPayload(StrictModel):
+    hubId: UuidStr
+    shelterId: UuidStr
+    requestId: Optional[UuidStr] = None
+    volunteerUid: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    collectionWindow: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    lines: list[OrgTripLineInput] = Field(min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_lines(self) -> "CreateOrgTripPayload":
+        seen: set[str] = set()
+        for line in self.lines:
+            if line.variant in seen:
+                raise ValueError(f"Duplicate variant in trip lines: {line.variant}")
+            seen.add(line.variant)
+        return self
+
+
+class ClaimOrgTripPayload(StrictModel):
+    claimTtlMinutes: int = Field(default=30, ge=1, le=1440)
+
+
+class PickupOrgTripPayload(StrictModel):
+    revision: Optional[IntVersion] = None
+
+
+class ReviseOrgTripLineInput(StrictModel):
+    variant: OrgVariant
+    toDeliver: Int0To9999
+
+
+class ReviseOrgTripPayload(StrictModel):
+    version: Optional[IntVersion] = None
+    lines: list[ReviseOrgTripLineInput] = Field(min_length=1, max_length=10)
+
+
+class AcknowledgeOrgTripPayload(StrictModel):
+    revision: IntVersion
+
+
+class DeliverOrgTripLineInput(StrictModel):
+    variant: OrgVariant
+    delivered: Int0To9999
+    returned: Int0To9999
+    damaged: Int0To9999 = 0
+
+
+class DeliverOrgTripPayload(StrictModel):
+    revision: IntVersion
+    lines: list[DeliverOrgTripLineInput] = Field(min_length=1, max_length=10)
+
+
+class ReceiptOrgTripLineInput(StrictModel):
+    variant: OrgVariant
+    accepted: Int0To9999
+    damaged: Int0To9999 = 0
+    refused: Int0To9999 = 0
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class ReceiptOrgTripPayload(StrictModel):
+    lines: list[ReceiptOrgTripLineInput] = Field(min_length=1, max_length=10)
+
+
+class ReconcileOrgTripLineInput(StrictModel):
+    variant: OrgVariant
+    returnedUsable: Int0To9999 = 0
+    quarantined: Int0To9999 = 0
+    writtenOff: Int0To9999 = 0
+
+
+class ReconcileOrgTripPayload(StrictModel):
+    lines: list[ReconcileOrgTripLineInput] = Field(min_length=1, max_length=10)
+
+
 class ErrorResponse(StrictModel):
     code: str
     message: str

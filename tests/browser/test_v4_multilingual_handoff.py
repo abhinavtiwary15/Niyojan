@@ -27,6 +27,7 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(
         try:
             # 1. Start 30-blanket demo round; edit A 20 -> 8, preview & approve so A=8, B=15
             coord.goto(base_url, wait_until="domcontentloaded")
+            coord.get_by_role("link", name="Explore a demo").first.click()
             coord.get_by_role("tab", name="Blankets · Prioritize across three sites").click()
             coord.get_by_role("button", name="Start Demo (Night Hub · 30 blankets)").click()
             coord.get_by_text("Live allocation").first.wait_for(timeout=10000)
@@ -41,7 +42,7 @@ def test_v4_two_device_multilingual_handoff_and_offline_reliability(
             coord.get_by_role("button", name="Approve allocation").click()
             coord.get_by_text("Allocation approved").first.wait_for(timeout=10000)
 
-            v1_url = coord.get_by_role("link", name="Open V1 Tab").get_attribute("href")
+            v1_url = coord.get_by_role("link", name="Open Volunteer A Tab").get_attribute("href")
             assert v1_url and "#roundId=" in v1_url and "&token=" in v1_url
 
             # Open V1 in second context and switch V1 to Bengali (bn)

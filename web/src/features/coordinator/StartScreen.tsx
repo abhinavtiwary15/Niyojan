@@ -1,8 +1,10 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert } from '@/components/ui/alert';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { ArrowDown, ArrowUpRight, Boxes, PackageCheck, Route } from 'lucide-react';
-import operationsArtwork from '../../assets/relief-supply-hub.svg';
+import { ArrowUpRight, Boxes, PackageCheck, Route } from 'lucide-react';
+import { BrandHome } from '../../ui/BrandHome';
+import { WorkspaceBack } from '../../ui/WorkspaceBack';
+import { pushWorkspaceEntry } from '../../ui/workspaceHistory';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { prepareCreateDraft, type PendingCreateDraft, type TabSession } from '../../api/auth';
 import { ApiError, apiClient } from '../../api/client';
@@ -15,11 +17,18 @@ import type { ResourceKind } from '../../ui/format';
 interface StartScreenProps {
   activeResource?: ResourceKind;
   onSwitchResource?: (resource: ResourceKind) => void;
-  onOpenOrgWorkspace?: () => void;
   visible?: boolean;
   beforeCreate?: () => boolean;
+  onBack: () => void;
+  onHome: () => void;
   roundSwitcher?: ReactNode;
   onSessionCreated: (session: TabSession, resource: ResourceKind) => void;
+}
+
+type SetupMode = 'examples' | 'design_v1' | 'design_v3_kits' | 'demo' | 'custom';
+
+function setupMode(value: string | null): SetupMode {
+  return value === 'examples' || value === 'design_v1' || value === 'design_v3_kits' || value === 'demo' ? value : 'custom';
 }
 
 const SITE_CODE_RE = /^[A-Z][A-Z0-9]{0,7}$/;
@@ -32,16 +41,15 @@ const DEFAULT_CUSTOM_SITES: SiteInput[] = [
 export function StartScreen({
   activeResource = 'blankets',
   onSwitchResource,
-  onOpenOrgWorkspace,
   onSessionCreated,
   beforeCreate,
+  onBack,
+  onHome,
   visible = true,
   roundSwitcher,
 }: StartScreenProps) {
   const { t } = useLocale();
-  const [mode, setMode] = useState<'design_v1' | 'design_v3_kits' | 'demo' | 'custom'>('custom');
-  const inventoryHeadingRef = useRef<HTMLHeadingElement>(null);
-  const focusInventoryOnOpen = useRef(false);
+  const [mode, setMode] = useState(() => setupMode(new URLSearchParams(location.search).get('setup')));
   const [customResource, setCustomResource] = useState<ResourceKind>(activeResource);
   const [received, setReceived] = useState<string>('30');
   const [capacityInput, setCapacityInput] = useState<string>('');
@@ -59,15 +67,39 @@ export function StartScreen({
     setErrorMsg(null);
   }, [activeResource]);
 
-  const focusInventory = () => {
-    inventoryHeadingRef.current?.focus({ preventScroll: true });
-    inventoryHeadingRef.current?.scrollIntoView({ block: 'start' });
-  };
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const focusReview = useRef(false);
+
+  function selectMode(next: SetupMode) {
+    if (next === mode) return;
+    const url = new URL(location.href);
+    if (next === 'custom') url.searchParams.delete('setup');
+    else url.searchParams.set('setup', next);
+    pushWorkspaceEntry(url);
+    setMode(next);
+    focusReview.current = next !== 'custom' && next !== 'examples';
+    setPendingDraft(null);
+    setErrorMsg(null);
+  }
 
   useEffect(() => {
-    if (mode !== 'custom' || !focusInventoryOnOpen.current) return;
-    focusInventoryOnOpen.current = false;
-    focusInventory();
+    const restore = () => {
+      setMode(setupMode(new URLSearchParams(location.search).get('setup')));
+      setPendingDraft(null);
+      setErrorMsg(null);
+    };
+    window.addEventListener('workspacepopstate', restore);
+    return () => window.removeEventListener('workspacepopstate', restore);
+  }, []);
+
+  useEffect(() => {
+    if (visible) setMode(setupMode(new URLSearchParams(location.search).get('setup')));
+  }, [visible]);
+
+  useEffect(() => {
+    if (!focusReview.current) return;
+    focusReview.current = false;
+    reviewRef.current?.focus({ preventScroll: true });
   }, [mode]);
 
   const validateCustom = ():
@@ -161,6 +193,7 @@ export function StartScreen({
   };
 
   const handleStart = async () => {
+    if (mode === 'examples') return;
     setErrorMsg(null);
     let draft = pendingDraft;
     if (!draft) {
@@ -216,86 +249,56 @@ export function StartScreen({
   if (!visible) return null;
 
   return (
-    <main className="page-shell round-setup">
-      <header className="top-bar">
-        <div className="top-bar-main">
-          <div className="brand-group">
-            <h1 className="brand-title">{t('start.productName')}</h1>
-            <span className="badge badge-sim">{t('start.sandbox')}</span>
-          </div>
-          <div className="top-bar-actions">
-            {onOpenOrgWorkspace && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={onOpenOrgWorkspace}
-              >
-                {t('org.entryBtn')}
-              </button>
-            )}
-            <LanguageSwitch />
-          </div>
-        </div>
-        <div className="top-bar-meta">
-          <span>
-            <strong>{t('topbar.sessionLabel')}</strong> {t('topbar.sessionNote')}
-          </span>
-        </div>
+    <div className="setup-page">
+      <header className="application-masthead">
+        <div><WorkspaceBack onBack={onBack} /><BrandHome onHome={onHome} /></div>
+        <LanguageSwitch />
       </header>
-
-      {roundSwitcher}
-
-      <section className="card start-card" aria-labelledby="start-heading">
-        <div className="round-setup-intro">
-          <div className="relief-intro-copy">
-            <h2 id="start-heading" tabIndex={-1}>{t('start.reliefHeading')}</h2>
-            <p>{t('start.reliefSubtitle')}</p>
-            <button type="button" className="btn relief-start-btn" onClick={() => {
-              if (mode === 'custom') {
-                focusInventory();
-                return;
-              }
-              focusInventoryOnOpen.current = true;
-              setMode('custom');
-              setPendingDraft(null);
-              setErrorMsg(null);
-            }}>
-              {t('start.reliefAction')} <ArrowDown size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <img className="relief-hero-art" src={operationsArtwork} alt="" width={640} height={440} />
+      <main className="page-shell round-setup">
+        <div className="setup-heading">
+          <h1 id="setup-heading" tabIndex={-1}>{t('site.setup')}</h1>
+          <p>{t('site.disclosure')}</p>
         </div>
-
+        {roundSwitcher}
+        <nav className="setup-sections" aria-label={t('start.roundOptions')}>
+          <button type="button" aria-pressed={mode === 'custom'} onClick={() => selectMode('custom')}>
+            <Boxes size={19} aria-hidden="true" />{t('site.setup')}
+          </button>
+          <button type="button" aria-pressed={mode !== 'custom'} onClick={() => selectMode('examples')}>
+            <Route size={19} aria-hidden="true" />{t('site.examples')}
+          </button>
+        </nav>
+        <section className="card start-card" aria-labelledby="setup-heading">
         <Tabs
-          className="relief-setup-layout"
+          className={mode === 'custom' ? 'relief-setup-layout setup-custom' : 'relief-setup-layout'}
           value={mode}
-          onValueChange={(value) => {
-            if (value !== 'design_v1' && value !== 'design_v3_kits' &&
-                value !== 'demo' && value !== 'custom') return;
-            setMode(value);
-            setPendingDraft(null);
-            setErrorMsg(null);
-          }}
+          activationMode="manual"
+          onValueChange={(value) => selectMode(setupMode(value))}
         >
-          <aside className="round-options" aria-labelledby="round-options-heading">
-            <h3 id="round-options-heading">{t('start.roundOptions')}</h3>
-            <TabsList className="mode-tabs" aria-label={t('start.modeTablistLabel')}>
-              <TabsTrigger value="custom" className="tab-btn round-custom-tab">
-                <Boxes size={17} aria-hidden="true" />{t('start.tabCustom')}
-              </TabsTrigger>
-              <TabsTrigger value="design_v1" className="tab-btn">
-                <PackageCheck size={17} aria-hidden="true" />{t('start.tabDesignV1')}
-              </TabsTrigger>
-              <TabsTrigger value="demo" className="tab-btn">
-                <Route size={17} aria-hidden="true" />{t('start.tabDemo')}
-              </TabsTrigger>
-              <TabsTrigger value="design_v3_kits" className="tab-btn">
-                <PackageCheck size={17} aria-hidden="true" />{t('start.tabDesignV3Kits')}
-              </TabsTrigger>
-            </TabsList>
-          </aside>
-          <TabsContent value={mode} className="relief-round-editor">
-            {mode !== 'custom' && <span className="badge badge-sim relief-data-label">{t('badge.simulated')}</span>}
+          {mode !== 'custom' && (
+            <aside className="round-options" aria-labelledby="round-options-heading">
+              <h2 id="round-options-heading">{t('site.examples')}</h2>
+              <TabsList className="mode-tabs" aria-label={t('start.modeTablistLabel')}>
+                <TabsTrigger value="design_v1" className="tab-btn">
+                  <PackageCheck size={17} aria-hidden="true" />{t('start.tabDesignV1')}
+                </TabsTrigger>
+                <TabsTrigger value="demo" className="tab-btn">
+                  <Route size={17} aria-hidden="true" />{t('start.tabDemo')}
+                </TabsTrigger>
+                <TabsTrigger value="design_v3_kits" className="tab-btn">
+                  <PackageCheck size={17} aria-hidden="true" />{t('start.tabDesignV3Kits')}
+                </TabsTrigger>
+              </TabsList>
+            </aside>
+          )}
+          <TabsContent value={mode} className="relief-round-editor" tabIndex={-1}
+            {...(mode === 'custom' || mode === 'examples'
+              ? { role: 'region', 'aria-labelledby': 'setup-heading' }
+              : {})}
+          >
+          <div ref={reviewRef} tabIndex={-1} className="setup-review">
+            {mode !== 'custom' && mode !== 'examples' && <h2 className="scenario-review-title">{t('site.review')}</h2>}
+            {mode === 'examples' && <p className="setup-choose">{t('site.choose')}</p>}
             {mode === 'design_v1' ? (
               <div className="demo-summary">
                 <h3>{t('v1.roundTitle')}</h3>
@@ -317,9 +320,9 @@ export function StartScreen({
                   <li>{t('start.demoSiteC')}</li>
                 </ul>
               </div>
-            ) : (
+            ) : mode === 'custom' ? (
               <div className="custom-setup">
-                <h3 ref={inventoryHeadingRef} tabIndex={-1}>{t('start.inventoryHeading')}</h3>
+                <h2>{t('start.inventoryHeading')}</h2>
                 <div className="relief-inventory-grid">
                 <div className="field-row">
                   <label htmlFor="custom-resource">{t('start.resourceTypeLabel')}</label>
@@ -372,6 +375,7 @@ export function StartScreen({
                         <input
                           type="text"
                           maxLength={8}
+                          spellCheck={false}
                           value={site.site}
                           onChange={(e) => updateSite(idx, { site: e.target.value.toUpperCase() })}
                           aria-label={t('start.siteCodeAria', { index: idx + 1 })}
@@ -504,13 +508,14 @@ export function StartScreen({
                   })()}
                 </details>
               </div>
-            )}
+            ) : null}
+            </div>
 
             {errorMsg && (
               <Alert className="alert alert-error" role="alert">{errorMsg}</Alert>
             )}
 
-            <div className="start-actions">
+            {mode !== 'examples' && <div className="start-actions">
               <button
                 type="button"
                 className="btn btn-primary btn-lg"
@@ -530,10 +535,11 @@ export function StartScreen({
                           : t('start.startCustomBtn')}
                 <ArrowUpRight size={18} aria-hidden="true" />
               </button>
-            </div>
+            </div>}
           </TabsContent>
         </Tabs>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 }

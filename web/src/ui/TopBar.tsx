@@ -48,9 +48,6 @@ export function TopBar({
       </div>
 
       <div className="top-bar-meta">
-        <span>
-          <strong>{t('topbar.sessionLabel')}</strong> {t('topbar.sessionNote')}
-        </span>
         {expiresAt && (
           <span>
             <strong>{t('topbar.expiresLabel')}</strong> {formatIstDateTime(expiresAt, locale)}

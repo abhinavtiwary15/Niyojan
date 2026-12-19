@@ -284,9 +284,9 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
                   <div className="v1-ledger-group-head">
                     <span>
                       <strong className="ledger-event-name">{t(`event.${evt.kind}`)}</strong>
-                      <span className="ledger-event-meta">v{evt.version} · {evt.actor === 'coordinator'
+                      <span className="ledger-event-meta">#{evt.version} · {evt.actor === 'coordinator'
                         ? t('role.coordinator')
-                        : t('role.volunteer', { actor: evt.actor.toUpperCase() })}</span>
+                        : t('role.volunteer', { actor: evt.actor === 'v2' ? 'B' : 'A' })}</span>
                     </span>
                     <span className="tabular-nums">{formatIstDateTime(evt.at, locale)}</span>
                   </div>
@@ -327,7 +327,7 @@ export function LedgerSection({ session, snapshot, newestGroupRef }: LedgerSecti
                     </Table>
                   ) : (
                     <div style={{ padding: '10px 12px' }}>
-                      <p className="ledger-details">{evt.details}</p>
+                      {evt.kind !== 'CREATE' && <p className="ledger-details">{evt.details}</p>}
                       {evt.kind === 'RETURN' && <p className="muted ledger-return-note">{t('stock.returnNote')}</p>}
                       <div className="ledger-stock" style={{ marginTop: 4 }}>
                         <span>{t('ledger.availShort', { count: evt.stock.available })}</span>

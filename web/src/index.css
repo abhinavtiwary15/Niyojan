@@ -2547,6 +2547,7 @@ select {
     grid-template-columns: minmax(190px, .32fr) minmax(0, 1fr);
     gap: 0;
   }
+  .round-setup .relief-setup-layout.setup-custom { grid-template-columns: minmax(0, 1fr); }
   .round-options { padding: 24px 16px; background: var(--surface-alt); border-inline-end: 1px solid var(--rule); }
   .round-options h3 { margin: 0 8px 12px; font-size: .91rem; }
   .round-setup .round-options .mode-tabs {
@@ -2608,7 +2609,7 @@ select {
 @media screen and (max-width: 767px) {
   .round-setup .round-setup-intro { grid-template-columns: minmax(0,1fr); gap: 0; padding: 20px 18px 4px; }
   .relief-intro-copy { padding-block: 0; }
-  .relief-hero-art { max-height: 200px; object-fit: contain; }
+  .relief-hero-art { max-width: 340px; }
   .round-setup .relief-setup-layout { grid-template-columns: minmax(0,1fr); }
   .round-options { border-inline-end: 0; border-block-end: 1px solid var(--rule); padding: 12px; }
   .round-setup .round-options .mode-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -2796,4 +2797,38 @@ select {
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   .policy-editor[open] .policy-grid { animation: instruction-arrival 200ms ease-out; }
+}
+
+@media screen {
+  .relief-hero-art { position: relative; aspect-ratio: 640 / 440; }
+  .relief-hero-art img, .relief-hero-art canvas { display: block; width: 100%; height: 100%; }
+  .relief-hero-art canvas { position: absolute; inset: 0; visibility: hidden; }
+  .relief-hero-art[data-rendered="3d"] img { visibility: hidden; }
+  .relief-hero-art[data-rendered="3d"] canvas { visibility: visible; }
+  .relief-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .relief-hero-actions .relief-start-btn { margin-top: 0; }
+  .relief-hero-actions .relief-demo-btn {
+    min-height: 44px;
+    color: #fff8ea;
+    background: transparent;
+    border-color: #86a6a8;
+  }
+  .relief-hero-actions .relief-demo-btn:hover { background: #28545e; }
+  .relief-workflow, .relief-capabilities {
+    padding: 18px clamp(16px, 3vw, 32px);
+    border-top: 1px solid var(--rule);
+  }
+  .relief-workflow { border-top: 0; border-bottom: 1px solid var(--rule); }
+  .relief-workflow h2, .relief-capabilities h2 { font-size: 1.2rem; margin: 0 0 12px; }
+  .relief-workflow ol, .relief-capabilities ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));
+    gap: 12px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .relief-workflow li { display: flex; align-items: flex-start; gap: 8px; }
+  .relief-workflow svg { flex: none; color: var(--blue); }
+  .relief-capabilities li { border-inline-start: 2px solid var(--control); padding-inline-start: 12px; }
 }

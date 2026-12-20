@@ -70,6 +70,8 @@ def test_v1_release_gate_design_flow_and_screenshots(live_servers: str, tmp_path
             need_input.press("Enter")
             coord.get_by_text("Site A’s confirmed need changed from 20 to 8.").wait_for(timeout=10000)
 
+            expect(edit_a_btn).to_be_focused()
+
             # Committed balance still reads 20 + 0 + 10
             coord.get_by_text("20 reserved · 0 in transit · 0 delivered · 10 available = 30").wait_for()
 

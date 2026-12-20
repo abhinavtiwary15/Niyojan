@@ -15,6 +15,7 @@ interface EditNeedSheetProps {
   serverError: string | null;
   onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
+  onRestoreFocus: () => void;
   onSave: (siteCode: string, need: number) => Promise<void>;
 }
 
@@ -29,6 +30,7 @@ export function EditNeedSheet({
   serverError,
   onDirtyChange,
   onClose,
+  onRestoreFocus,
   onSave,
 }: EditNeedSheetProps) {
   const { t } = useLocale();
@@ -89,7 +91,10 @@ export function EditNeedSheet({
           inputRef.current?.focus();
           inputRef.current?.select();
         }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
       >
         <div>
           <SheetTitle className="v1-overlay-title">{t('v1.edit.title')}</SheetTitle>

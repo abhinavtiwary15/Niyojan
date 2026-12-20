@@ -84,6 +84,7 @@ export function CoordinatorDashboard({
     }
     return 'allocation';
   });
+  const [editFocusSite, setEditFocusSite] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(() => new URLSearchParams(location.search).has('review'));
 
   const [proposalState, setProposalState] = useState<StoredProposal | null>(null);
@@ -109,7 +110,6 @@ export function CoordinatorDashboard({
 
   // Refs for focus restoration & section navigation
   const editTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const lastEditedSiteRef = useRef<string | null>(null);
   const approveTriggerRef = useRef<HTMLButtonElement | null>(null);
   const approvedHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const proposalHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -218,11 +218,6 @@ export function CoordinatorDashboard({
         }),
       );
       await invalidateRound();
-      window.setTimeout(() => {
-        if (lastEditedSiteRef.current) {
-          editTriggerRefs.current[lastEditedSiteRef.current]?.focus();
-        }
-      }, 0);
     },
     onError: async (err, vars) => {
       if (err instanceof ApiError && !err.isUncertainOutcome) {
@@ -234,6 +229,14 @@ export function CoordinatorDashboard({
       }
     },
   });
+
+  useEffect(() => {
+    if (!editFocusSite || editNeedMutation.isPending || syncStatus.writesBlocked) return;
+    if (visible && activeNav === 'allocation') {
+      editTriggerRefs.current[editFocusSite]?.focus();
+    }
+    setEditFocusSite(null);
+  }, [activeNav, editFocusSite, editNeedMutation.isPending, syncStatus.writesBlocked, visible]);
 
   const previewMutation = useMutation({
     mutationFn: async () => {
@@ -1242,7 +1245,6 @@ export function CoordinatorDashboard({
                                 url.searchParams.set('site', site.site);
                                 pushWorkspaceEntry(url);
                                 setActiveNav('allocation');
-                                lastEditedSiteRef.current = site.site;
                                 setEditServerError(null);
                                 setEditingSite(site);
                               }}
@@ -1319,6 +1321,7 @@ export function CoordinatorDashboard({
           isSaving={editNeedMutation.isPending}
           serverError={editServerError}
           onDirtyChange={setEditSheetDirty}
+          onRestoreFocus={() => setEditFocusSite(editingSite.site)}
           onClose={() => {
             const url = new URL(location.href);
             if (url.searchParams.has('site') && !backWithinWorkspace()) {
@@ -1328,11 +1331,6 @@ export function CoordinatorDashboard({
             setEditingSite(null);
             setEditSheetDirty(false);
             setEditServerError(null);
-            window.setTimeout(() => {
-              if (lastEditedSiteRef.current) {
-                editTriggerRefs.current[lastEditedSiteRef.current]?.focus();
-              }
-            }, 0);
           }}
           onSave={async (siteCode, need) => {
             await editNeedMutation.mutateAsync({ site: siteCode, need });
@@ -1345,6 +1343,10 @@ export function CoordinatorDashboard({
           bodyText={approveDialogBody}
           isApproving={approveMutation.isPending}
           errorText={approveDialogError}
+          onRestoreFocus={() => {
+            const target = approveTriggerRef.current ?? approvedHeadingRef.current ?? proposalHeadingRef.current;
+            target?.focus();
+          }}
           onCancel={() => {
             if (!backWithinWorkspace()) {
               const route = new URL(location.href);
@@ -1353,9 +1355,6 @@ export function CoordinatorDashboard({
             }
             setShowApproveDialog(false);
             setApproveDialogError(null);
-            window.setTimeout(() => {
-              approveTriggerRef.current?.focus();
-            }, 0);
           }}
           onConfirm={() => {
             approveMutation.mutate({

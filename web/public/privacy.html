@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How the Niyojan demo handles sign-in, workspace data, and offline handoffs.">
+  <title>Privacy Policy | Niyojan</title>
+  <style>
+    :root { color-scheme: light; font: 100%/1.65 system-ui, sans-serif; color: #17353b; background: #f3f6f5; }
+    body { margin: 0; }
+    header { background: #fff; border-bottom: 1px solid #bccfca; }
+    .wrap { width: min(calc(100% - 2rem), 46rem); margin-inline: auto; }
+    header a { display: inline-flex; align-items: center; min-height: 3.5rem; font-weight: 700; }
+    main { padding-block: 2.5rem 4rem; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; margin: 0 0 1rem; }
+    h2 { font-size: 1.23rem; margin: 2rem 0 .35rem; }
+    p { margin: 0 0 .8rem; }
+    a { color: #1e5659; text-underline-offset: .18em; }
+    a:focus-visible { outline: 2px solid #1e5659; outline-offset: .25rem; }
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><a href="/">Niyojan home</a></div></header>
+  <main class="wrap">
+    <h1>Privacy Policy</h1>
+    <p>This policy describes how the Niyojan web demo handles information. Niyojan helps teams coordinate relief supplies and volunteer deliveries. Use fictional or test information when trying the demo.</p>
+
+    <h2>Information we handle</h2>
+    <p>Public demo rounds use simulated supply and delivery records. In Organization Workspace, Firebase Authentication uses your email address to send a sign-in link and provides Niyojan with your verified email address and an account identifier. Niyojan uses these details to identify you, manage workspace invitations and roles, and control access. The current sign-in flow does not request access to your Gmail messages, contacts, or Google Drive.</p>
+    <p>Organization Workspace stores the data its members enter, including workspace names, member emails and roles, collection-point and shelter details, inventory, requests, trip updates, and delivery receipts. The service also records limited request information for reliability and troubleshooting.</p>
+
+    <h2>Who can see the information</h2>
+    <p>Workspace members can see records available to their roles and assignments. Coordinators and organizers can export workspace reports, and people who receive those exports can keep copies. Google Firebase handles sign-in and sends authentication emails. Amazon Web Services hosts the site and API, stores application records, and handles service logs.</p>
+
+    <h2>Offline storage</h2>
+    <p>Your browser can store your language choice, sign-in state, and app files. If you save an offline handoff or delivery draft, its details can stay on the device. Use the app's remove option where available, sign out after using a shared device, and clear site data in your browser to remove local copies.</p>
+
+    <h2>Retention and requests</h2>
+    <p>Demo round data is configured to expire after eight hours. The configured application and API log groups retain logs for seven days. Organization records are kept separately and do not expire with a demo round.</p>
+    <p>For workspace access or corrections, contact your workspace organizer. For privacy questions or deletion requests, <a href="https://github.com/abhinavtiwary15/Niyojan/issues">contact the Niyojan project maintainers</a>. The issue tracker is public, so use it to ask for a private contact channel and leave personal or workspace details out of the post.</p>
+  </main>
+</body>
+</html>

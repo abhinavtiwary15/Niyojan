@@ -55,6 +55,7 @@ export const mr: Record<MessageKey, string> = {
   "site.workflowIntro": "प्रत्येक हस्तांतरणाची नोंद ठेवून मदत केंद्रापासून वितरण ठिकाणापर्यंत साहित्याचा मागोवा घ्या.",
   "site.revision": "ठिकाणाच्या गरजा बदलल्यावर समन्वयक स्वयंसेवकांच्या वितरण सूचना बदलू शकतात.",
   "site.top": "वर जा",
+  "site.privacy": "गोपनीयता धोरण",
   "site.newRound": "नवी फेरी",
   "site.freshDemo": "नवे प्रात्यक्षिक",
   "site.workspace": "फेरीचे नेव्हिगेशन",

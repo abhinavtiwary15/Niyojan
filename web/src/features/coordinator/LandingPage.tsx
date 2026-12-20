@@ -97,6 +97,7 @@ export function LandingPage({ onSetup, onHome, onOpenOrgWorkspace }: { onSetup: 
         <div className="site-wrap">
           <BrandHome onHome={onHome} />
           <p>{t('site.disclosure')}</p>
+          <a href="/privacy.html">{t('site.privacy')}</a>
           <a href="#site-top" onClick={(event) => jumpTo(event, 'site-top')}>{t('site.top')}</a>
         </div>
       </footer>

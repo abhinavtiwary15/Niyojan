@@ -110,6 +110,10 @@ def test_sam_http_routes_match_openapi(openapi_spec: dict) -> None:
     }
     assert deployed == expected
 
+    variables = template["Resources"]["NiyojanFunction"]["Properties"]["Environment"]["Variables"]
+    assert variables["NIYOJAN_FIREBASE_PROJECT_ID"] == {"Ref": "FirebaseProjectId"}
+    assert template["Parameters"]["FirebaseProjectId"]["Type"] == "String"
+
 
 @pytest.mark.contract
 def test_generated_ts_exists() -> None:

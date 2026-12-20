@@ -260,7 +260,7 @@ The **Organization Workspace** (`?screen=org`, accessible from the **Organizatio
 
 ## AWS SAM Deployment & Teardown
 
-Target region: `ap-south-1`. Keep `dev`, `test`, and `demo` stages distinct.
+For an existing deployment, use its AWS Region, stack name, stage, and current parameters. The Sydney Niyojan demo uses `ap-southeast-2`, stack `niyojan-winter-demo`, and stage `demo`. Keep environments distinct.
 
 ### Deploy Backend (`infra/template.yaml`)
 
@@ -281,8 +281,11 @@ sam deploy \
     AllowedOrigin=https://main.<appId>.amplifyapp.com \
     CreationEnabled=true \
     LogLevel=INFO \
-    TtlHours=8
+    TtlHours=8 \
+    FirebaseProjectId="your-firebase-web-project-id"
 ```
+
+The example is for a new stack. When updating a stack, preserve its existing parameter values and review the change set for resource replacements before executing it. Set `FirebaseProjectId` to the frontend’s `VITE_FIREBASE_PROJECT_ID` for Organization Edition. An empty parameter leaves Firebase sign-in unavailable.
 
 For static hosting, append `/v1` to the SAM `ApiBaseUrl` output and set the result as `VITE_API_BASE_URL` before building `web/`. For example, use `https://<apiId>.execute-api.ap-south-1.amazonaws.com/demo/v1`. Rebuild after setting the variable. Verify that starting a round sends `POST /demo/v1/rounds` from the exact HTTPS origin configured in `AllowedOrigin`.
 

@@ -13,13 +13,14 @@ interface ConfirmActionDialogProps {
   busy: boolean;
   disabled?: boolean;
   restoreFocus?: boolean;
+  onRestoreFocus?: () => void;
   errorText: string | null;
   onBack: () => void;
   onConfirm: () => void;
 }
 
 export function ConfirmActionDialog({
-  title, body, backLabel, confirmLabel, busy, disabled, restoreFocus, errorText, onBack, onConfirm,
+  title, body, backLabel, confirmLabel, busy, disabled, restoreFocus, onRestoreFocus, errorText, onBack, onConfirm,
 }: ConfirmActionDialogProps) {
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -35,7 +36,8 @@ export function ConfirmActionDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (restoreFocus && previousFocus.current?.isConnected) previousFocus.current.focus();
+          if (onRestoreFocus) onRestoreFocus();
+          else if (restoreFocus && previousFocus.current?.isConnected) previousFocus.current.focus();
         }}
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();

@@ -556,6 +556,9 @@ class OrgRepository(Protocol):
         actor_uid: str,
         member: OrgMemberRecord,
         req_record: OrgIdempotencyRecord,
+        *,
+        expected_member: OrgMemberRecord,
+        remaining_organizer_uid: str | None,
     ) -> None: ...
 
     def list_locations(self, org_id: str) -> list[OrgLocationRecord]: ...
@@ -883,13 +886,24 @@ class InMemoryOrgRepository:
         actor_uid: str,
         member: OrgMemberRecord,
         req_record: OrgIdempotencyRecord,
+        *,
+        expected_member: OrgMemberRecord,
+        remaining_organizer_uid: str | None,
     ) -> None:
         with self._lock:
             req_k = (req_record.scope_pk, req_record.uid, req_record.op, req_record.key)
             actor = self._members.get((member.org_id, actor_uid))
             target = self._members.get((member.org_id, member.uid))
-            if actor is None or actor.status != "ACTIVE" or target is None or req_k in self._idempotency:
+            if (
+                actor is None or actor.status != "ACTIVE" or target is None
+                or target.role != expected_member.role or target.status != expected_member.status
+                or req_k in self._idempotency
+            ):
                 raise TransactionConflictError("Member update precondition failed.")
+            if remaining_organizer_uid is not None:
+                remaining = self._members.get((member.org_id, remaining_organizer_uid))
+                if remaining is None or remaining.role != "organizer" or remaining.status != "ACTIVE":
+                    raise TransactionConflictError("The remaining organizer changed.")
             self._members[(member.org_id, member.uid)] = deepcopy(member)
             self._idempotency[req_k] = deepcopy(req_record)
 
@@ -1649,35 +1663,53 @@ class DynamoDBOrgRepository:
         actor_uid: str,
         member: OrgMemberRecord,
         req_record: OrgIdempotencyRecord,
+        *,
+        expected_member: OrgMemberRecord,
+        remaining_organizer_uid: str | None,
     ) -> None:
+        if actor_uid == member.uid and expected_member.status != "ACTIVE":
+            raise TransactionConflictError("Member update precondition failed.")
         ws = self.get_workspace(member.org_id)
         org_name = ws.name if ws is not None else ""
         mem_item = member.to_dict()
         mem_item["PK"] = _org_pk(member.org_id)
         mem_item["SK"] = _mem_sk(member.uid)
         idx_item = self._user_index_item(org_name, member)
-        self._transact(
-            [
-                {
-                    "ConditionCheck": {
-                        "TableName": self._table_name,
-                        "Key": self._to_av({"PK": _org_pk(member.org_id), "SK": _mem_sk(actor_uid)}),
-                        "ConditionExpression": "#s = :active",
-                        "ExpressionAttributeNames": {"#s": "status"},
-                        "ExpressionAttributeValues": self._to_av({":active": "ACTIVE"}),
-                    }
-                },
-                {
-                    "Put": {
-                        "TableName": self._table_name,
-                        "Item": self._to_av(mem_item),
-                        "ConditionExpression": "attribute_exists(PK)",
-                    }
-                },
-                {"Put": {"TableName": self._table_name, "Item": self._to_av(idx_item)}},
-                self._req_put(req_record),
-            ]
-        )
+        member_put = {
+            "TableName": self._table_name,
+            "Item": self._to_av(mem_item),
+            "ConditionExpression": "#role = :role AND #state = :state",
+            "ExpressionAttributeNames": {"#role": "role", "#state": "status"},
+            "ExpressionAttributeValues": self._to_av({
+                ":role": expected_member.role, ":state": expected_member.status,
+            }),
+        }
+        items = [
+            {"Put": member_put},
+            {"Put": {"TableName": self._table_name, "Item": self._to_av(idx_item)}},
+            self._req_put(req_record),
+        ]
+        if actor_uid not in (member.uid, remaining_organizer_uid):
+            items.append({
+                "ConditionCheck": {
+                    "TableName": self._table_name,
+                    "Key": self._to_av({"PK": _org_pk(member.org_id), "SK": _mem_sk(actor_uid)}),
+                    "ConditionExpression": "#state = :active",
+                    "ExpressionAttributeNames": {"#state": "status"},
+                    "ExpressionAttributeValues": self._to_av({":active": "ACTIVE"}),
+                }
+            })
+        if remaining_organizer_uid is not None:
+            items.append({
+                "ConditionCheck": {
+                    "TableName": self._table_name,
+                    "Key": self._to_av({"PK": _org_pk(member.org_id), "SK": _mem_sk(remaining_organizer_uid)}),
+                    "ConditionExpression": "#role = :organizer AND #state = :active",
+                    "ExpressionAttributeNames": {"#role": "role", "#state": "status"},
+                    "ExpressionAttributeValues": self._to_av({":organizer": "organizer", ":active": "ACTIVE"}),
+                }
+            })
+        self._transact(items)
 
     def _evt_put(self, event: OrgEventRecord) -> dict[str, Any]:
         item = event.to_dict()

@@ -192,3 +192,30 @@ def test_new_round_and_fresh_demo_have_separate_stock_and_history(production_ser
         expect(page.locator(".v3-resource-select")).to_have_value("hygiene_kits")
         assert route(page, "roundId") == kits
         browser.close()
+
+
+@pytest.mark.browser
+def test_round_creation_recovers_after_api_failure(production_servers):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page.goto(production_servers)
+        page.get_by_role("link", name="Explore a demo").first.click()
+        page.get_by_role("tab", name="Blankets · Reallocate after a need changes").click()
+        expect(page.get_by_role("heading", name="Review scenario")).to_be_visible()
+
+        def temporary_failure(request_route):
+            request_route.fulfill(
+                status=503,
+                json={"code": "INTERNAL", "message": "Temporary failure", "requestId": "test"},
+            )
+
+        page.route("**/v1/rounds", temporary_failure, times=1)
+        page.get_by_role("button", name="Open Night Round Demo").click()
+        expect(page.get_by_role("alert")).to_be_visible()
+        expect(page.get_by_role("heading", name="Review scenario")).to_be_visible()
+
+        page.get_by_role("button", name="Retry Create Round").click()
+        expect(page.get_by_role("link", name="Allocation", exact=True)).to_be_visible()
+        assert route(page, "roundId")
+        browser.close()

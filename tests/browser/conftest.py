@@ -75,7 +75,9 @@ def _live_servers(production_dir: Path | None = None):
     web_env["VITE_DEV_API_TARGET"] = f"http://127.0.0.1:{api_port}"
 
     npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
-    web_args = [npm_cmd, "run", "dev", "--"]
+    # Own the Vite process directly so cleanup and exit checks track the listener.
+    vite_cli = ROOT / "web" / "node_modules" / "vite" / "bin" / "vite.js"
+    web_args = ["node", str(vite_cli)]
     if production_dir is not None:
         subprocess.run(
             [npm_cmd, "run", "build", "--", "--outDir", str(production_dir)],
@@ -83,7 +85,7 @@ def _live_servers(production_dir: Path | None = None):
             env=web_env,
             check=True,
         )
-        web_args = [npm_cmd, "run", "preview", "--", "--outDir", str(production_dir)]
+        web_args += ["preview", "--outDir", str(production_dir)]
     backend_proc = subprocess.Popen(
         backend_args,
         cwd=str(ROOT),
@@ -97,8 +99,8 @@ def _live_servers(production_dir: Path | None = None):
         [*web_args, "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],
         cwd=str(ROOT / "web"),
         env=web_env,
-        stdout=subprocess.DEVNULL,
-        stderr=web_log,
+        stdout=web_log,
+        stderr=subprocess.STDOUT,
         text=True,
     )
 
@@ -127,6 +129,9 @@ def _live_servers(production_dir: Path | None = None):
             raise TimeoutError(f"Timed out waiting for local_server on port {api_port}")
         yield f"http://127.0.0.1:{web_port}"
     finally:
+        for label, proc, log in (("Vite", web_proc, web_log), ("API", backend_proc, backend_log)):
+            if proc.poll() is not None:
+                print(f"{label} exited during browser tests with code {proc.returncode}:\n{_read_log_tail(log)}", file=sys.stderr)
         for proc in (web_proc, backend_proc):
             proc.terminate()
             try:

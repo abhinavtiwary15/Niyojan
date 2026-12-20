@@ -768,6 +768,18 @@ def test_dynamodb_local_org_workspace_invite_and_removal(
     assert s_rep == 409
     assert b_rep["code"] == "INVITE_USED"
 
+    # Admins can edit their own member record without targeting it twice in one transaction.
+    self_update_status, self_update = invoke_http(
+        handler,
+        "PATCH",
+        f"/org/workspaces/{org_id}/members/uid-ddb-org",
+        {"status": "ACTIVE"},
+        token=org_tok,
+        idem_key=str(uuid.uuid4()),
+    )
+    assert self_update_status == 200, self_update
+    assert self_update["member"]["status"] == "ACTIVE"
+
     # Remove volunteer and verify 403
     s_rem, _ = invoke_http(
         handler,

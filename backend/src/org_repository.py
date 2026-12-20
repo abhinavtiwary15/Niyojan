@@ -1656,28 +1656,35 @@ class DynamoDBOrgRepository:
         mem_item["PK"] = _org_pk(member.org_id)
         mem_item["SK"] = _mem_sk(member.uid)
         idx_item = self._user_index_item(org_name, member)
-        self._transact(
-            [
+        active_condition = {
+            "ConditionExpression": "#s = :active",
+            "ExpressionAttributeNames": {"#s": "status"},
+            "ExpressionAttributeValues": self._to_av({":active": "ACTIVE"}),
+        }
+        member_put = {
+            "TableName": self._table_name,
+            "Item": self._to_av(mem_item),
+            "ConditionExpression": "attribute_exists(PK)",
+        }
+        items = [
+            {"Put": member_put},
+            {"Put": {"TableName": self._table_name, "Item": self._to_av(idx_item)}},
+            self._req_put(req_record),
+        ]
+        if actor_uid == member.uid:
+            # DynamoDB only allows one operation on each item in a transaction.
+            member_put.update(active_condition)
+        else:
+            items.append(
                 {
                     "ConditionCheck": {
                         "TableName": self._table_name,
                         "Key": self._to_av({"PK": _org_pk(member.org_id), "SK": _mem_sk(actor_uid)}),
-                        "ConditionExpression": "#s = :active",
-                        "ExpressionAttributeNames": {"#s": "status"},
-                        "ExpressionAttributeValues": self._to_av({":active": "ACTIVE"}),
+                        **active_condition,
                     }
-                },
-                {
-                    "Put": {
-                        "TableName": self._table_name,
-                        "Item": self._to_av(mem_item),
-                        "ConditionExpression": "attribute_exists(PK)",
-                    }
-                },
-                {"Put": {"TableName": self._table_name, "Item": self._to_av(idx_item)}},
-                self._req_put(req_record),
-            ]
-        )
+                }
+            )
+        self._transact(items)
 
     def _evt_put(self, event: OrgEventRecord) -> dict[str, Any]:
         item = event.to_dict()

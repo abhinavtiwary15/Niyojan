@@ -800,6 +800,42 @@ def test_dynamodb_local_org_workspace_invite_and_removal(
     assert s_denied == 403
     assert b_denied["code"] == "FORBIDDEN"
 
+    other_token = issue_test_token("uid-ddb-alt", "alt@ddb.test", exp=now_epoch + 3600)
+    status, invite = invoke_http(
+        handler, "POST", f"/org/workspaces/{org_id}/invites",
+        {"email": "alt@ddb.test", "role": "organizer"},
+        token=org_tok, idem_key=str(uuid.uuid4()),
+    )
+    assert status == 201
+    status, _ = invoke_http(
+        handler, "POST", "/org/invites/accept", {"inviteToken": invite["inviteToken"]},
+        token=other_token, idem_key=str(uuid.uuid4()),
+    )
+    assert status == 200
+
+    # Both requests see the same membership before either transaction starts.
+    list_members = org_repo.list_members
+    barrier = threading.Barrier(2)
+
+    def synchronized_list_members(workspace_id):
+        members = list_members(workspace_id)
+        barrier.wait(timeout=5)
+        return members
+
+    monkeypatch.setattr(org_repo, "list_members", synchronized_list_members)
+
+    def remove_self(identity):
+        uid, token = identity
+        return invoke_http(
+            handler, "PATCH", f"/org/workspaces/{org_id}/members/{uid}",
+            {"status": "REMOVED"}, token=token, idem_key=str(uuid.uuid4()),
+        )[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(remove_self, [("uid-ddb-org", org_tok), ("uid-ddb-alt", other_token)]))
+    assert sorted(statuses) == [200, 409]
+    assert sum(member.role == "organizer" and member.status == "ACTIVE" for member in list_members(org_id)) == 1
+
 
 @pytest.mark.integration
 def test_dynamodb_local_org_shared_jacket_race_and_mixed_trip_cancel(

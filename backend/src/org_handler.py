@@ -464,14 +464,19 @@ def handle_org_route(
     new_locs = list(req_upd.locationIds) if req_upd.locationIds is not None else list(target_mem.location_ids)
     new_shelter = req_upd.shelterId if "shelterId" in req_upd.model_fields_set else target_mem.shelter_id
 
-    # Prevent removing or demoting the last active organizer
+    remaining_organizer_uid = None
     if target_mem.role == "organizer" and target_mem.status == "ACTIVE" and (
         new_role != "organizer" or new_status != "ACTIVE"
     ):
-        active_organizers = [
-            m for m in org_repo.list_members(org_id) if m.role == "organizer" and m.status == "ACTIVE"
-        ]
-        if len(active_organizers) <= 1:
+        remaining_organizer_uid = next(
+            (
+                member.uid
+                for member in org_repo.list_members(org_id)
+                if member.uid != target_uid and member.role == "organizer" and member.status == "ACTIVE"
+            ),
+            None,
+        )
+        if remaining_organizer_uid is None:
             raise DomainError(409, "LAST_ORGANIZER", "Cannot remove or demote the last active organizer.")
 
     updated_mem = OrgMemberRecord(
@@ -496,7 +501,13 @@ def handle_org_route(
         ttl_epoch=now_epoch + IDEMPOTENCY_TTL_SECONDS,
     )
     try:
-        org_repo.update_member(identity.uid, updated_mem, rec)
+        org_repo.update_member(
+            identity.uid,
+            updated_mem,
+            rec,
+            expected_member=target_mem,
+            remaining_organizer_uid=remaining_organizer_uid,
+        )
     except TransactionConflictError as exc:
         raise DomainError(409, "CONFLICT", "Concurrent member update conflict.") from exc
     return finish(200, resp_body, "OK")

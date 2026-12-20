@@ -517,6 +517,8 @@ export const mr: Record<MessageKey, string> = {
   "org.linkSentMsg": "{email} वर साइन-इन लिंक पाठवली आहे. पुढे जाण्यासाठी या डिव्हाइसवर लिंक उघडा.",
   "org.sendLinkBtn": "साइन-इन लिंक पाठवा",
   "org.googleSignIn": "Google सह पुढे जा",
+  "org.backToMethods": "इतर साइन-इन पर्याय",
+  "org.emailLinkOption": "ईमेल लिंकने साइन इन करा",
   "org.passwordSignIn": "पासवर्डने साइन इन करा",
   "org.password": "पासवर्ड",
   "org.createAccount": "खाते तयार करा",

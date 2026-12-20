@@ -1,3 +1,7 @@
+import { ArrowLeft, Mail } from 'lucide-react';
+import operationsArtwork from '../assets/relief-supply-hub.svg';
+import { BrandHome } from '../ui/BrandHome';
+import './orgSignIn.css';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
@@ -51,6 +55,7 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
   const [user, setUser] = useState<OrgAuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [emailInput, setEmailInput] = useState(() => getSavedPendingEmail());
+  const [authView, setAuthView] = useState<'options' | 'password' | 'register' | 'link'>('options');
   const [passwordEmail, setPasswordEmail] = useState('');
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
@@ -158,6 +163,7 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
     await signOutOrg();
     setAuthError(null);
     setAuthNotice(null);
+    setAuthView('options');
     clearAllOrgOfflineHandoffs();
     queryClient.removeQueries({ queryKey: ['org'] });
     setActiveOrgId(null);
@@ -340,7 +346,7 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
     const data = new FormData(event.currentTarget);
     const password = String(data.get('password') ?? '');
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const action = submitter?.value ?? 'sign-in';
+    const action = submitter?.value ?? (authView === 'register' ? 'register' : 'sign-in');
     void runProviderAction(async () => {
       if (action === 'register') {
         await registerOrgWithPassword(passwordEmail, password);
@@ -366,14 +372,20 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
   };
 
   return (
-    <main className="page-shell">
+    <main className={firebaseReady && !user ? 'page-shell org-auth-page' : 'page-shell'}>
       <header className="top-bar">
         <div className="top-bar-main">
           <div className="brand-group">
-            <h1 className="brand-title">{t('org.title')}</h1>
-            <span className="badge badge-role">
-              {firebaseReady ? t('org.auth.firebaseBadge') : t('org.auth.testBadge')}
-            </span>
+            {firebaseReady && !user ? (
+              <BrandHome onHome={onBackToDemo} />
+            ) : (
+              <>
+                <h1 className="brand-title">{t('org.title')}</h1>
+                <span className="badge badge-role">
+                  {firebaseReady ? t('org.auth.firebaseBadge') : t('org.auth.testBadge')}
+                </span>
+              </>
+            )}
           </div>
           <div className="top-bar-actions">
             <LanguageSwitch />
@@ -427,70 +439,79 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
           </div>
         </section>
       ) : !user ? (
-        <section className="card" aria-labelledby="org-signin-heading">
-          <h2 id="org-signin-heading">{t('org.signInHeading')}</h2>
-          <p className="muted">{t('org.signInSubtitle')}</p>
+        <div className={firebaseReady ? 'org-auth-layout' : undefined}>
+          <section className={firebaseReady ? 'org-auth-panel' : 'card'} aria-labelledby="org-signin-heading">
+            {firebaseReady && authView !== 'options' && !needsLinkEmail && (
+              <button type="button" className="org-auth-back" disabled={isSigningIn} onClick={() => {
+                setAuthError(null);
+                setAuthNotice(null);
+                setAuthView('options');
+              }}><ArrowLeft size={17} aria-hidden="true" />{t('org.backToMethods')}</button>
+            )}
+            <h2 id="org-signin-heading">
+              {t(authView === 'register' ? 'org.createAccount' : 'org.signInHeading')}
+            </h2>
+            {!firebaseReady && <p className="muted">{t('org.signInSubtitle')}</p>}
 
-          {authError && (
-            <div className="alert alert-error" role="alert">
-              {authError}
-            </div>
-          )}
+            {authError && <div className="alert alert-error" role="alert">{authError}</div>}
+            {authNotice && <p role="status">{authNotice}</p>}
 
-          {authNotice && <p role="status">{authNotice}</p>}
-
-          {firebaseReady ? (
-            <>
-              <form onSubmit={(e) => void handleSendFirebaseLink(e)} className="custom-setup">
-                <div className="field-row">
-                  <label htmlFor="org-email-input">{t('org.emailLabel')}</label>
-                  <input
-                    id="org-email-input"
-                    type="email"
-                    required
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="coordinator@example.org"
-                  />
-                </div>
-                {linkSentTo && (
-                  <div className="alert alert-warn" role="status">
-                    {t('org.linkSentMsg', { email: linkSentTo })}
-                  </div>
-                )}
-                <div className="btn-row">
-                  <button type="submit" className="btn btn-primary" disabled={isSigningIn}>
-                    {needsLinkEmail ? t('org.completeLinkBtn') : t('org.sendLinkBtn')}
-                  </button>
-                </div>
-              </form>
-              {!needsLinkEmail && (
-                <>
-                  <div className="btn-row">
-                    <button type="button" className="btn btn-secondary" disabled={isSigningIn} onClick={() => void runProviderAction(signInOrgWithGoogle)}>
-                      {t('org.googleSignIn')}
+            {firebaseReady ? (
+              <>
+                {needsLinkEmail || authView === 'link' ? (
+                  <form onSubmit={(event) => void handleSendFirebaseLink(event)} className="org-auth-form">
+                    <div className="field-row">
+                      <label htmlFor="org-email-input">{t('org.emailLabel')}</label>
+                      <input id="org-email-input" type="email" autoComplete="email" required
+                        value={emailInput} onChange={(event) => setEmailInput(event.target.value)} />
+                    </div>
+                    {linkSentTo && <p role="status">{t('org.linkSentMsg', { email: linkSentTo })}</p>}
+                    <button type="submit" className="btn btn-primary" disabled={isSigningIn}>
+                      {t(needsLinkEmail ? 'org.completeLinkBtn' : 'org.sendLinkBtn')}
                     </button>
-                  </div>
-                  <form onSubmit={handlePasswordSubmit} className="custom-setup" aria-labelledby="org-password-heading">
-                    <h3 id="org-password-heading">{t('org.passwordSignIn')}</h3>
+                  </form>
+                ) : authView !== 'options' ? (
+                  <form key={authView} onSubmit={handlePasswordSubmit} className="org-auth-form" aria-labelledby="org-signin-heading">
                     <div className="field-row">
                       <label htmlFor="org-password-email">{t('org.emailLabel')}</label>
-                      <input id="org-password-email" type="email" autoComplete="username" value={passwordEmail} required onChange={(e) => setPasswordEmail(e.target.value)} />
+                      <input id="org-password-email" type="email" autoComplete="username" required
+                        value={passwordEmail} onChange={(event) => setPasswordEmail(event.target.value)} />
                     </div>
                     <div className="field-row">
                       <label htmlFor="org-password">{t('org.password')}</label>
-                      <input id="org-password" name="password" type="password" autoComplete="current-password" required />
+                      <input id="org-password" name="password" type="password" required
+                        autoComplete={authView === 'register' ? 'new-password' : 'current-password'} />
                     </div>
-                    <div className="btn-row">
-                      <button type="submit" className="btn btn-primary" value="sign-in" disabled={isSigningIn}>{t('org.passwordSignIn')}</button>
-                      <button type="submit" className="btn btn-secondary" value="register" disabled={isSigningIn}>{t('org.createAccount')}</button>
-                      <button type="submit" className="btn btn-secondary" value="reset" formNoValidate disabled={isSigningIn || !passwordEmail.trim()}>{t('org.resetPassword')}</button>
-                    </div>
+                    <button type="submit" className="btn btn-primary" value={authView === 'register' ? 'register' : 'sign-in'} disabled={isSigningIn}>
+                      {t(authView === 'register' ? 'org.createAccount' : 'org.passwordSignIn')}
+                    </button>
+                    {authView === 'password' && (
+                      <button type="submit" className="org-auth-link" value="reset" formNoValidate disabled={isSigningIn || !passwordEmail.trim()}>
+                        {t('org.resetPassword')}
+                      </button>
+                    )}
                   </form>
-                </>
-              )}
-            </>
-          ) : (
+                ) : (
+                  <>
+                    <div className="org-auth-methods">
+                      <button type="button" className="btn btn-primary" disabled={isSigningIn} onClick={() => void runProviderAction(signInOrgWithGoogle)}>
+                        {t('org.googleSignIn')}
+                      </button>
+                      <button type="button" className="btn btn-secondary" disabled={isSigningIn} onClick={() => { setAuthError(null); setAuthView('password'); }}>
+                        {t('org.passwordSignIn')}
+                      </button>
+                      <button type="button" className="btn btn-secondary" disabled={isSigningIn} onClick={() => { setAuthError(null); setAuthView('link'); }}>
+                        <Mail size={18} aria-hidden="true" />{t('org.emailLinkOption')}
+                      </button>
+                    </div>
+                    <button type="button" className="org-auth-link org-auth-create" disabled={isSigningIn} onClick={() => { setAuthError(null); setAuthView('register'); }}>
+                      {t('org.createAccount')}
+                    </button>
+                  </>
+                )}
+                <a className="org-auth-privacy" href="/privacy.html">{t('site.privacy')}</a>
+              </>
+            ) : (
             <form onSubmit={handleTestSignIn} className="custom-setup">
               <div className="alert alert-warn" role="status">
                 {t('org.testModeNotice')}
@@ -513,7 +534,9 @@ export function OrgWorkspace({ onBackToDemo }: OrgWorkspaceProps) {
               </div>
             </form>
           )}
-        </section>
+          </section>
+          {firebaseReady && <img className="org-auth-art" src={operationsArtwork} alt="" width={640} height={440} />}
+        </div>
       ) : (
         <>
           {actionError && (

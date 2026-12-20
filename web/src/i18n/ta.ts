@@ -517,6 +517,8 @@ export const ta: Record<MessageKey, string> = {
   "org.linkSentMsg": "{email} முகவரிக்கு உள்நுழைவு இணைப்பு அனுப்பப்பட்டது. தொடர இந்தச் சாதனத்தில் இணைப்பைத் திறக்கவும்.",
   "org.sendLinkBtn": "உள்நுழைவு இணைப்பை அனுப்பு",
   "org.googleSignIn": "Google மூலம் தொடரவும்",
+  "org.backToMethods": "பிற உள்நுழைவு முறைகள்",
+  "org.emailLinkOption": "மின்னஞ்சல் இணைப்பின் மூலம் உள்நுழையவும்",
   "org.passwordSignIn": "கடவுச்சொல் மூலம் உள்நுழையவும்",
   "org.password": "கடவுச்சொல்",
   "org.createAccount": "கணக்கை உருவாக்கவும்",

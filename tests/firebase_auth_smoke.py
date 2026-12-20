@@ -52,7 +52,8 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch()
     context, page, observed = session(browser)
     email = f"password-{suffix}@example.test"
-    form = page.get_by_role("form", name="Sign in with a password")
+    page.get_by_role("button", name="Create account").click()
+    form = page.locator(".org-auth-form")
     form.get_by_label("Email").fill(email)
     form.get_by_label("Password").fill("test-password-937")
     form.get_by_role("button", name="Create account").click()
@@ -64,6 +65,7 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Check verification").click()
     signed_in(page, email, observed)
     page.get_by_role("button", name="Sign out").click()
+    page.get_by_role("button", name="Sign in with a password").click()
     form.get_by_label("Email").fill(email)
     form.get_by_label("Password").fill("wrong-password")
     form.get_by_role("button", name="Sign in with a password").click()
@@ -72,6 +74,7 @@ with sync_playwright() as playwright:
     form.get_by_role("button", name="Sign in with a password").click()
     signed_in(page, email, observed)
     page.get_by_role("button", name="Sign out").click()
+    page.get_by_role("button", name="Sign in with a password").click()
     form.get_by_label("Email").fill(email)
     form.get_by_role("button", name="Reset password").click()
     action_link(email,"PASSWORD_RESET")
@@ -80,6 +83,7 @@ with sync_playwright() as playwright:
 
     context, page, observed = session(browser)
     email = f"link-{suffix}@example.test"
+    page.get_by_role("button", name="Sign in with an email link").click()
     page.locator("#org-email-input").fill(email)
     page.get_by_role("button", name="Send sign-in link").click()
     expect(page.get_by_text("Sign-in link sent to", exact=False)).to_be_visible()

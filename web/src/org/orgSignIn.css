@@ -1,0 +1,109 @@
+.org-auth-page {
+  max-width: 1120px;
+}
+
+.org-auth-page > .top-bar {
+  background: transparent;
+  border: 0;
+}
+
+.org-auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 7vw, 6rem);
+  min-height: min(640px, 74vh);
+  padding: clamp(1.5rem, 5vw, 4rem);
+  border-top: 1px solid #c8d9d4;
+}
+
+.org-auth-panel {
+  display: grid;
+  gap: 1rem;
+}
+
+.org-auth-panel h2 {
+  color: #173d42;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  margin: 0 0 .35rem;
+}
+
+.org-auth-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.org-auth-methods,
+.org-auth-form {
+  display: grid;
+  gap: .7rem;
+}
+
+.org-auth-panel .btn {
+  width: 100%;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 48px;
+}
+
+.org-auth-panel .field-row {
+  display: grid;
+  gap: .35rem;
+}
+
+.org-auth-panel input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.org-auth-back,
+.org-auth-link,
+.org-auth-privacy {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  color: #235a5e;
+  font-weight: 650;
+  text-underline-offset: .2em;
+}
+
+.org-auth-link {
+  text-decoration: underline;
+}
+
+.org-auth-link:disabled {
+  opacity: .6;
+}
+
+.org-auth-create {
+  padding-right: .5rem;
+}
+
+.org-auth-privacy {
+  font-size: .875rem;
+}
+
+.org-auth-panel :is(a, button):focus-visible {
+  outline: 2px solid #235a5e;
+  outline-offset: 3px;
+}
+
+@media (max-width: 740px) {
+  .org-auth-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    min-height: auto;
+    padding: 2rem clamp(.25rem, 4vw, 1rem);
+  }
+
+  .org-auth-art {
+    max-width: 390px;
+    justify-self: center;
+  }
+}

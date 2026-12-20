@@ -1,12 +1,20 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
+  createUserWithEmailAndPassword,
   getAuth,
+  GoogleAuthProvider,
   isSignInWithEmailLink,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   sendSignInLinkToEmail,
+  signInWithEmailAndPassword,
   signInWithEmailLink,
+  signInWithPopup,
   signOut,
   type Auth,
+  type User,
 } from 'firebase/auth';
 
 const PENDING_EMAIL_KEY = 'niyojan.org.pendingEmail';
@@ -52,6 +60,9 @@ function getFirebaseAuthInstance(): Auth | null {
   }
   if (!cachedAuth) {
     cachedAuth = getAuth(cachedApp);
+    if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_AUTH_EMULATOR === 'true' && cfg.projectId.startsWith('demo-')) {
+      connectAuthEmulator(cachedAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    }
   }
   return cachedAuth;
 }
@@ -141,6 +152,47 @@ export function signInWithTestToken(rawToken: string): OrgAuthUser {
 // ---------------------------------------------------------------------------
 // Unified Org Auth API
 // ---------------------------------------------------------------------------
+
+function requireFirebaseAuth(): Auth {
+  const auth = getFirebaseAuthInstance();
+  if (!auth) throw new Error('Firebase is not configured.');
+  return auth;
+}
+
+function toOrgAuthUser(user: User): OrgAuthUser {
+  return { uid: user.uid, email: user.email ?? '', emailVerified: user.emailVerified, mode: 'firebase' };
+}
+
+export async function signInOrgWithGoogle(): Promise<void> {
+  await signInWithPopup(requireFirebaseAuth(), new GoogleAuthProvider());
+}
+
+export async function signInOrgWithPassword(email: string, password: string): Promise<void> {
+  await signInWithEmailAndPassword(requireFirebaseAuth(), email.trim(), password);
+}
+
+export async function registerOrgWithPassword(email: string, password: string): Promise<void> {
+  const { user } = await createUserWithEmailAndPassword(requireFirebaseAuth(), email.trim(), password);
+  await sendEmailVerification(user);
+}
+
+export async function resetOrgPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(requireFirebaseAuth(), email.trim());
+}
+
+export async function resendOrgVerification(): Promise<void> {
+  const user = requireFirebaseAuth().currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  await sendEmailVerification(user);
+}
+
+export async function refreshOrgVerification(): Promise<OrgAuthUser> {
+  const user = requireFirebaseAuth().currentUser;
+  if (!user) throw new Error('No signed-in user.');
+  await user.reload();
+  await user.getIdToken(true);
+  return toOrgAuthUser(user);
+}
 
 export function clearFirebaseEmailLinkParams(): void {
   if (typeof window === 'undefined') return;
@@ -237,12 +289,7 @@ export function subscribeOrgAuthState(cb: (user: OrgAuthUser | null) => void): (
       cb(null);
       return;
     }
-    cb({
-      uid: fbUser.uid,
-      email: fbUser.email ?? '',
-      emailVerified: fbUser.emailVerified,
-      mode: 'firebase',
-    });
+    cb(toOrgAuthUser(fbUser));
   });
 }
 

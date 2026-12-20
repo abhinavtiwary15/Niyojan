@@ -38,7 +38,6 @@ export function LandingPage({ onSetup, onHome, onOpenOrgWorkspace }: { onSetup: 
             <a href="#workflow" onClick={(event) => jumpTo(event, 'workflow')}>{t('start.workflowTitle')}</a>
             <a href="#field" onClick={(event) => jumpTo(event, 'field')}>{t('site.capabilities')}</a>
           </nav>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenOrgWorkspace}>{t('org.entryBtn')}</button>
           <LanguageSwitch />
         </div>
       </header>
@@ -55,6 +54,9 @@ export function LandingPage({ onSetup, onHome, onOpenOrgWorkspace }: { onSetup: 
                 <a className="btn relief-demo-btn" href="?screen=setup&setup=examples" onClick={(event) => openSetup(event, true)}>
                   {t('start.exploreDemo')}
                 </a>
+                <button type="button" className="btn relief-demo-btn" onClick={onOpenOrgWorkspace}>
+                  {t('org.entryBtn')}
+                </button>
               </div>
             </div>
             <ReliefScene />

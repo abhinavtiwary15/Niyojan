@@ -239,7 +239,7 @@ The offline card works in the production build. For a local check, use the produ
 
 The **Organization Workspace** (`?screen=org`, accessible from the **Organization Workspace** button on the landing screen) adds durable multi-tenant relief coordination under `/v1/org/*`, keeping the existing `/v1/rounds/*` anonymous sandbox untouched:
 
-1. **Firebase Email-Link Auth & Tenant Workspaces**: Production verifies Firebase ID tokens (`RS256` JWKS); local/CI testing uses `NIYOJAN_AUTH_MODE=test` (`HS256` signed test tokens, refused on AWS Lambda unless `NIYOJAN_ALLOW_TEST_AUTH=1`). Organizers and coordinators create organizations, invite members by role (`organizer`, `coordinator`, `intake`, `shelter`, `volunteer`) with optional `locationIds` / `shelterId` scope, and manage membership.
+1. **Firebase Auth & Tenant Workspaces**: Production supports Google sign-in, Email/Password sign-in & registration, and Email-Link sign-in (`RS256` JWKS verification on the backend); local/CI testing uses `NIYOJAN_AUTH_MODE=test` (`HS256` signed test tokens, refused on AWS Lambda unless `NIYOJAN_ALLOW_TEST_AUTH=1`). Organizers and coordinators create organizations, invite members by role (`organizer`, `coordinator`, `intake`, `shelter`, `volunteer`) with optional `locationIds` / `shelterId` scope, and manage membership.
 2. **Collection-Point Inventory & Intake**: Hubs and shelters (`openHours`, optional `lat`/`lon`) share physical balances (`usable`, `reserved`, `inTransit`, `quarantined`, `writtenOff`) per variant (`blanket`, `jacket:S/M/L`, `hygiene_kit:pack5`).
 3. **Mixed Trips & Substitutions**: Reserve multi-variant trips atomically across shared hub balances, enforcing 5-kit pack multiples and shelter `substitutionConsentBy` when substituting variants, with atomic trip cancellation.
 4. **Shelter Request Portal**: Shelters and coordinators submit, revise, and close requests tracking `requested`, `committed`, `accepted`, and `unmet` per variant, urgency, and delivery window.
@@ -252,7 +252,7 @@ The **Organization Workspace** (`?screen=org`, accessible from the **Organizatio
 
 ### Environment Variables, Compatibility & Rollback
 
-- **Frontend (`web/`)**: Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` for Firebase Email-Link sign-in. Omit them in local/CI environments to use **Local Test Identity**.
+- **Frontend (`web/`)**: Set `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` for Firebase sign-in (Google, Email/Password, and Email-Link). Omit them in local/CI environments to use **Local Test Identity**.
 - **Backend (`backend/`)**: Set `NIYOJAN_FIREBASE_PROJECT_ID` in production, or `NIYOJAN_AUTH_MODE=test` (+ optional `NIYOJAN_TEST_AUTH_SECRET`) for local/CI tests.
 - **Compatibility & Rollback**: Existing `/v1/rounds/*` demo routes, 8h demo TTL, and V1–V3 exports are preserved unchanged. All organization records are isolated under `/v1/org/*` and `ORG#<orgId>` / `USER#<uid>` keys in `RoundsTable` (no demo TTL on org state/balances), so rolling back or disabling `/v1/org/*` leaves demo behavior unaffected.
 
